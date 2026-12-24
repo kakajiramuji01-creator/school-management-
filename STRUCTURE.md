@@ -1,31 +1,47 @@
 # Project folder structure
 
-school-mgmt/
-├── package.json
-├── vite.config.js / tailwind.config.js / postcss.config.js
-├── electron/                      # Main process (all DB + business rules live here)
-│   ├── main.js                    # window, startup
-│   ├── preload.js                 # whitelisted IPC bridge (contextIsolation on)
-│   ├── db/
-│   │   ├── schema.sql             # full schema (this delivery)
-│   │   └── database.js            # open, migrate, backup, restore
-│   ├── services/
-│   │   ├── auth.js                # login, scrypt hashing, lockout, RBAC (this delivery)
-│   │   ├── timetable.js           # grid, conflicts, daily view (this delivery)
-│   │   ├── leave-arrangement.js   # leave + substitution engine (this delivery)
-│   │   ├── student-leave.js       # (next) auto "excused" attendance
-│   │   ├── fees.js  exams.js  payroll.js  idcards.js  liveclass.js  notifications.js   # (next)
-│   └── ipc/handlers.js            # role-guarded channels
-├── src/                           # Renderer (React + Tailwind)
-│   ├── main.jsx  App.jsx  router.jsx
-│   ├── lib/api.js                 # window.api.invoke wrapper
-│   ├── components/                # Sidebar, TopSearch, KpiCard, NotificationBell, DataTable, PrintFrame
-│   ├── layouts/DashboardLayout.jsx
+```
+school-management-/
+├── package.json              # scripts: dev / build / preview / dist / test
+├── index.html                # Vite entry
+├── vite.config.mjs           # React plugin, base './', dev server on 0.0.0.0:5173
+├── tailwind.config.js / postcss.config.js
+├── build-installer.bat       # Windows one-click installer build
+├── .github/workflows/main.yml  # CI: build Windows installer (manual dispatch)
+├── test/
+│   └── domain.test.mjs       # unit tests for pure domain logic
+├── src/
+│   ├── main.jsx              # React root (HashRouter)
+│   ├── App.jsx               # routes + auth/role guards
+│   ├── index.css             # Tailwind base + shared .input styles
+│   ├── lib/
+│   │   ├── domain.mjs        # pure logic: grades, fees, attendance, timetable grid (tested)
+│   │   ├── db.js             # localStorage store, demo seed data, import/export/reset
+│   │   ├── auth.js           # login, lockout, session, change password, RBAC roles
+│   │   ├── hash.js           # demo-grade password hashing
+│   │   └── useDb.js          # useSyncExternalStore hook
+│   ├── components/
+│   │   ├── ui.jsx            # Btn, Card, Modal, Badge, Table, Stat, Field, …
+│   │   └── Layout.jsx        # sidebar/nav (role-based), topbar, mobile drawer
 │   └── pages/
-│       ├── Login.jsx
-│       ├── admin/    (Dashboard, Timetable, Leaves, Arrangements, Fees, Exams, Payroll, IdCards, Settings, Backup)
-│       ├── teacher/  (Dashboard, MyTimetable, Attendance, ApplyLeave, Duties, Marks, Syllabus, LiveClass)
-│       ├── student/  (Dashboard, Timetable, Attendance, Leave, DateSheet, Fees, IdCard, LiveClass)
-│       └── parent/   (Dashboard, Children, Leave, Fees, Results, Messages)
-└── resources/                     # icons, default ID card templates
-# Runtime data (not in repo): <userData>/school-data/{school.db, uploads/, photos/, id-templates/, backups/}
+│       ├── Login.jsx         # sign-in + demo credentials
+│       ├── Dashboard.jsx     # admin / teacher / student dashboards
+│       ├── Students.jsx      # admin CRUD + search/filter + cascade delete
+│       ├── Teachers.jsx      # admin CRUD + class assignment
+│       ├── Timetable.jsx     # class grid, editable for admin, conflict-checked
+│       ├── Attendance.jsx    # mark P/A/L (teacher/admin) or own record (student)
+│       ├── Fees.jsx          # admin billing + student view
+│       ├── Exams.jsx         # exam list, marks entry, student results
+│       ├── Leaves.jsx        # apply / approve / withdraw
+│       └── Settings.jsx      # profile, backup export/import, reset, password
+└── dist/                     # production web build (gitignored)
+```
+
+# Runtime data
+- Web build: localStorage key `schoolmgmt:v1`
+- Desktop build (planned): `<userData>/school-data/{school.db, uploads/, backups/}`
+
+# Roles & demo logins
+- admin / admin123 — full access
+- teacher1..8 / teach123 — timetable, attendance, marks, own leaves
+- student1..18 / stud123 — timetable, attendance, fees, results, own leaves
