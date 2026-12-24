@@ -107,7 +107,9 @@ export async function apiFetch(path, opts = {}) {
     headers: {
       'Content-Type': 'application/json',
       'X-School-Client': '1',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token
+        ? { Authorization: `Bearer ${token}`, 'X-School-Token': token }
+        : {}),
       ...(opts.headers || {}),
     },
     ...opts,

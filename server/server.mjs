@@ -437,7 +437,19 @@ export async function startServer(opts = {}) {
       const t = auth.slice(7).trim();
       if (t) return t;
     }
+    // Custom header fallback: some hosting/preview proxies strip the
+    // Authorization header, but pass ordinary custom headers through
+    // (the login endpoint's X-School-Client header proves this path).
+    const custom = req.headers['x-school-token'];
+    if (typeof custom === 'string' && custom.trim()) return custom.trim();
     return parseCookies(req)[COOKIE] || null;
+  }
+
+  function logAuthFailure(req) {
+    // Booleans only — never log credential values.
+    console.log(
+      `[auth] 401 ${req.method} ${req.url} cookie=${parseCookies(req)[COOKIE] ? 'yes' : 'no'} authorization=${req.headers.authorization ? 'yes' : 'no'} x-school-token=${req.headers['x-school-token'] ? 'yes' : 'no'}`
+    );
   }
 
   function getAuthUser(req) {
@@ -459,7 +471,10 @@ export async function startServer(opts = {}) {
 
   function requireAuth(req) {
     const user = getAuthUser(req);
-    if (!user) throw new HttpError(401, 'Please sign in.');
+    if (!user) {
+      logAuthFailure(req);
+      throw new HttpError(401, 'Please sign in.');
+    }
     return user;
   }
 
@@ -511,6 +526,7 @@ export async function startServer(opts = {}) {
           );
         }
       });
+      console.log(`[auth] login failed username=${key} attempts=${attempts}`);
       if (attempts >= MAX_ATTEMPTS) {
         sendJson(res, 429, { ok: false, error: 'Too many attempts. Locked for 60 seconds.' });
       } else {
@@ -545,6 +561,7 @@ export async function startServer(opts = {}) {
         now + SESSION_MS
       );
     });
+    console.log(`[auth] login ok username=${fresh.username}`);
     sendJson(res, 200, { ok: true, user: publicUser(fresh), token }, { 'Set-Cookie': sessionCookie(req, token, Math.floor(SESSION_MS / 1000)) });
   }
 

@@ -141,6 +141,8 @@ test('backend server (HTTP + SQLite + encryption + RBAC)', async (t) => {
     assert.equal(me.json.user.token, undefined, '/me does not leak the token');
     const bad = await api('/api/db', { rawHeaders: { Authorization: 'Bearer garbage' } });
     assert.equal(bad.status, 401);
+    const custom = await api('/api/db', { rawHeaders: { 'X-School-Token': r.json.token } });
+    assert.equal(custom.status, 200, 'custom-header token accepted (proxy-safe path)');
   });
 
   await t.test('session cookie uses SameSite=None; Secure behind HTTPS proxy (preview iframe)', async () => {
