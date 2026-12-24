@@ -143,6 +143,20 @@ test('backend server (HTTP + SQLite + encryption + RBAC)', async (t) => {
     assert.equal(bad.status, 401);
   });
 
+  await t.test('session cookie uses SameSite=None; Secure behind HTTPS proxy (preview iframe)', async () => {
+    const res = await fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-School-Client': '1', 'x-forwarded-proto': 'https' },
+      body: JSON.stringify({ username: 'teacher4', password: 'teach123' }),
+    });
+    assert.equal(res.status, 200);
+    const sc = res.headers.get('set-cookie') || '';
+    assert.match(sc, /SameSite=None/i);
+    assert.match(sc, /;\s*Secure/i);
+    assert.match(sc, /HttpOnly/i);
+    await res.text();
+  });
+
   await t.test('database file contains no plaintext (encrypted at rest)', async () => {
     const candidates = [app.dbPath, app.dbPath + '-wal', app.dbPath + '-shm'];
     let all = '';

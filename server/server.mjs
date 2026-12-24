@@ -415,8 +415,15 @@ export async function startServer(opts = {}) {
   }
 
   function sessionCookie(req, token, maxAgeSec) {
-    const attrs = `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}`;
-    return wantsSecureCookie(req) ? `${attrs}; Secure` : attrs;
+    // Over HTTPS (incl. the embedded live preview) use SameSite=None so
+    // the cookie is also sent inside cross-site preview iframes, where
+    // Lax cookies are withheld. On plain HTTP (local dev) fall back to
+    // Lax, which browsers accept there. CSRF stays covered by the
+    // required X-School-Client header on mutating requests.
+    if (wantsSecureCookie(req)) {
+      return `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=None; Secure; Max-Age=${maxAgeSec}`;
+    }
+    return `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}`;
   }
 
   // A session token can arrive either as the HttpOnly cookie (preferred)

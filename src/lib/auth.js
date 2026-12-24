@@ -77,10 +77,21 @@ export async function login(username, password) {
       if (j.token) setAuthToken(j.token);
       try {
         await loadServerDb();
-      } catch {
-        setServerUser(null);
-        clearServerCache();
-        return { ok: false, error: 'Signed in, but loading school data failed. Please retry.' };
+      } catch (firstErr) {
+        // One automatic retry for transient network/proxy hiccups.
+        try {
+          await new Promise((r) => setTimeout(r, 600));
+          await loadServerDb();
+        } catch {
+          setServerUser(null);
+          clearAuthToken();
+          clearServerCache();
+          const detail = firstErr?.message || 'network error';
+          return {
+            ok: false,
+            error: `Signed in, but loading school data failed (${detail}). Please press the preview refresh button and try again.`,
+          };
+        }
       }
       notifyDb();
       return { ok: true };
