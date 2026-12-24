@@ -1,6 +1,7 @@
 // Runtime smoke test (run with: npx vite-node test/smoke.mjs)
 // Simulates a browser environment with in-memory storage, then exercises
-// the seed, auth, CRUD and backup paths end-to-end.
+// the seed, auth (local fallback mode), CRUD and encrypted
+// backup/restore paths end-to-end.
 import assert from 'node:assert/strict';
 
 function makeStorage() {
@@ -46,42 +47,75 @@ for (const t of d.timetable) {
   assert.ok(d.classes.some((c) => c.id === t.classId), 'class exists');
 }
 
-// --- auth ------------------------------------------------------------------
-assert.equal(auth.login('admin', 'admin123').ok, true, 'admin login');
-assert.equal(auth.login('ADMIN', 'admin123').ok, true, 'case-insensitive login');
-assert.equal(auth.login('admin', 'wrong').ok, false, 'bad password rejected');
-assert.equal(auth.login('ghost', 'x').ok, false, 'unknown user rejected');
+// --- auth (local fallback mode; no backend in this process) -----------------
+assert.equal((await auth.login('admin', 'admin123')).ok, true, 'admin login');
+assert.equal((await auth.login('ADMIN', 'admin123')).ok, true, 'case-insensitive login');
+assert.equal((await auth.login('admin', 'wrong')).ok, false, 'bad password rejected');
+assert.equal((await auth.login('ghost', 'x')).ok, false, 'unknown user rejected');
 assert.equal(auth.currentUser()?.role, 'admin', 'session resolves user');
 
-for (let i = 0; i < 4; i++) auth.login('teacher1', 'bad');
-assert.equal(auth.login('teacher1', 'bad').ok, false, 'locks after 5 failures');
-assert.match(auth.login('teacher1', 'bad').error ?? '', /Try again in \d+s/, 'lock message');
-assert.equal(auth.login('teacher1', 'teach123').ok, false, 'locked even for good password');
+// legacy hash must have been upgraded to PBKDF2 after the good admin login
+{
+  const admin = db.getDb().users.find((u) => u.username === 'admin');
+  assert.ok(admin.hash.startsWith('pbkdf2$'), 'legacy hash upgraded to pbkdf2');
+}
+
+// change password: rejects short, accepts valid, new password works
+assert.equal((await auth.changePassword('admin123', 'short')).ok, false, 'short password rejected');
+assert.equal((await auth.changePassword('wrong-old', 'newadmin123')).ok, false, 'wrong current password rejected');
+assert.equal((await auth.changePassword('admin123', 'newadmin123')).ok, true, 'password changed');
+await auth.logout();
+assert.equal(auth.currentUser(), null, 'after logout');
+assert.equal((await auth.login('admin', 'admin123')).ok, false, 'old password no longer works');
+assert.equal((await auth.login('admin', 'newadmin123')).ok, true, 'new password works');
+assert.equal((await auth.changePassword('newadmin123', 'admin123')).ok, true, 'password changed back');
+await auth.logout();
+
+// lockout (local mode keeps the sessionStorage lockout as a fallback)
+for (let i = 0; i < 4; i++) await auth.login('teacher1', 'bad');
+assert.equal((await auth.login('teacher1', 'bad')).ok, false, 'locks after 5 failures');
+assert.match((await auth.login('teacher1', 'bad')).error ?? '', /Try again in \d+s/, 'lock message');
+assert.equal((await auth.login('teacher1', 'teach123')).ok, false, 'locked even for good password');
 sessionStorage.clear(); // drop the lock for the rest of the test
-assert.equal(auth.login('teacher1', 'teach123').ok, true, 'teacher login after unlock');
+assert.equal((await auth.login('teacher1', 'teach123')).ok, true, 'teacher login after unlock');
 assert.equal(auth.currentUser().role, 'teacher', 'teacher role');
-auth.logout();
+await auth.logout();
 assert.equal(auth.currentUser(), null, 'logout clears session');
 
-assert.equal(auth.login('student1', 'stud123').ok, true, 'student login');
-auth.logout();
+assert.equal((await auth.login('student1', 'stud123')).ok, true, 'student login');
+await auth.logout();
 
-// --- CRUD + backup ---------------------------------------------------------
+// --- CRUD + encrypted backup ------------------------------------------------
 db.updateDb((x) => {
   x.students.push({ id: 'stu_test', rollNo: '6A-99', name: 'Test Student', classId: 'c6a' });
 });
 assert.equal(db.getDb().students.length, 19, 'student added');
 
-const json = db.exportJson();
+const envelope = await db.exportBackup('backup-pass-123');
+const backupText = JSON.stringify(envelope);
+assert.ok(!backupText.includes('Aarav'), 'encrypted backup hides plaintext');
+assert.ok(!backupText.includes('Test Student'), 'encrypted backup hides new student');
+
 db.updateDb((x) => {
   x.students = [];
 });
 assert.equal(db.getDb().students.length, 0, 'students cleared');
-db.importJson(json);
-assert.equal(db.getDb().students.length, 19, 'backup restored');
-assert.throws(() => db.importJson('{"nope":1}'), /valid/i, 'bad backup rejected');
 
-db.resetDb();
+await assert.rejects(db.importBackup(backupText, 'wrong-pass-123'), /Wrong passphrase/, 'wrong passphrase rejected');
+assert.equal(db.getDb().students.length, 0, 'data untouched after wrong passphrase');
+
+await db.importBackup(backupText, 'backup-pass-123');
+assert.equal(db.getDb().students.length, 19, 'encrypted backup restored');
+
+await assert.rejects(db.importBackup('{"nope":1}'), /Invalid backup/, 'bad backup rejected');
+// a structurally-valid JSON with broken references must also be rejected
+{
+  const broken = JSON.parse(db.exportJson());
+  broken.students[0].classId = 'no-such-class';
+  await assert.rejects(db.importBackup(JSON.stringify(broken)), /Invalid backup/, 'broken references rejected');
+}
+
+await db.resetDb();
 assert.equal(db.getDb().students.length, 18, 'reset reseeds');
 
 // --- SSR render smoke: every route must render for every role ---------------
@@ -134,4 +168,4 @@ for (const u of ['admin', 'teacher1', 'student1']) {
   }
 }
 sessionStorage.clear();
-console.log('✅ smoke: seed, auth (lockout), CRUD, backup/restore, SSR render all OK');
+console.log('✅ smoke: seed, auth (lockout, pbkdf2 upgrade, change-password), CRUD, encrypted backup/restore, SSR render all OK');

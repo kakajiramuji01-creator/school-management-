@@ -1,16 +1,18 @@
 {
   "name": "school-management",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "electron/main.js",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n server,web -c blue,green \"node server/server.mjs\" \"vite\"",
     "dev:electron": "concurrently \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV=1 electron .\"",
     "build": "vite build",
     "preview": "vite preview",
     "build:desktop": "vite build && electron-builder",
     "dist": "vite build && electron-builder",
     "postinstall": "electron-builder install-app-deps",
-    "test": "node --test \"test/**/*.test.mjs\" && vite-node test/smoke.mjs"
+    "test": "node --test \"test/**/*.test.mjs\" && vite-node test/smoke.mjs",
+    "server": "node server/server.mjs",
+    "start": "node server/server.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.0.0",
@@ -38,7 +40,9 @@
     "files": [
       "dist/**",
       "electron/**",
-      "package.json"
+      "package.json",
+      "server/**",
+      "src/lib/**"
     ],
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"

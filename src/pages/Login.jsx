@@ -14,14 +14,19 @@ export default function Login() {
 
   if (currentUser()) return <Navigate to="/" replace />;
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError('');
-    const res = login(username, password);
-    setBusy(false);
-    if (res.ok) navigate('/', { replace: true });
-    else setError(res.error);
+    try {
+      const res = await login(username, password);
+      if (res.ok) navigate('/', { replace: true });
+      else setError(res.error || 'Invalid username or password.');
+    } catch {
+      setError('Could not sign in. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const fill = (u, p) => {
