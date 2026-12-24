@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { changePassword, logout } from '../lib/auth.js';
-import { exportJson, importJson, resetDb, updateDb } from '../lib/db.js';
+import { changePassword } from '../lib/auth.js';
+import { exportBackup, importBackup, isServerMode, resetDb, updateDb } from '../lib/db.js';
 import { useDb } from '../lib/useDb.js';
 import { todayStr } from '../lib/domain.mjs';
 import { Btn, Card, Field, Input, PageHead } from '../components/ui.jsx';
@@ -12,6 +12,8 @@ export default function Settings() {
   const [pw, setPw] = useState({ old: '', neu: '' });
   const [pwMsg, setPwMsg] = useState(null); // {ok, error}
   const [importMsg, setImportMsg] = useState(null);
+  const [backupPass, setBackupPass] = useState('');
+  const [busyAction, setBusyAction] = useState('');
   const fileRef = useRef(null);
 
   const setP = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }));
@@ -25,43 +27,65 @@ export default function Settings() {
     setTimeout(() => setSavedProfile(false), 2500);
   };
 
-  const doExport = () => {
-    const blob = new Blob([exportJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `school-backup-${todayStr()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const doExport = async () => {
+    setBusyAction('export');
+    setImportMsg(null);
+    try {
+      const envelope = await exportBackup(backupPass);
+      const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `school-backup-encrypted-${todayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setImportMsg({
+        ok: true,
+        text: 'Encrypted backup downloaded. Keep the passphrase safe — without it the backup cannot be restored.',
+      });
+    } catch (err) {
+      setImportMsg({ ok: false, text: err.message || 'Backup export failed.' });
+    } finally {
+      setBusyAction('');
+    }
   };
 
   const doImport = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         if (!window.confirm('Importing replaces ALL current data. Continue?')) return;
-        importJson(String(reader.result));
+        setBusyAction('import');
+        await importBackup(String(reader.result), backupPass);
         setImportMsg({ ok: true, text: 'Backup restored successfully.' });
+        setTimeout(() => window.location.reload(), 400);
       } catch (err) {
         setImportMsg({ ok: false, text: err.message || 'Invalid backup file.' });
       } finally {
+        setBusyAction('');
         if (fileRef.current) fileRef.current.value = '';
       }
     };
     reader.readAsText(file);
   };
 
-  const doReset = () => {
+  const doReset = async () => {
     if (!window.confirm('Reset everything back to the demo data? Your changes will be lost.'))
       return;
-    resetDb();
-    window.location.reload();
+    setBusyAction('reset');
+    try {
+      await resetDb();
+      window.location.reload();
+    } catch (err) {
+      setImportMsg({ ok: false, text: err.message || 'Reset failed.' });
+      setBusyAction('');
+    }
   };
 
-  const doChangePw = () => {
-    const res = changePassword(pw.old, pw.neu);
+  const doChangePw = async () => {
+    const res = await changePassword(pw.old, pw.neu);
     setPwMsg(res);
     if (res.ok) setPw({ old: '', neu: '' });
   };
@@ -101,13 +125,31 @@ export default function Settings() {
         <div className="space-y-5">
           <Card className="p-5">
             <h2 className="mb-1 font-semibold text-slate-900">💾 Backup & restore</h2>
-            <p className="mb-4 text-sm text-slate-500">
-              All data lives in this browser. Export a JSON backup before clearing browser data.
+            <p className="mb-3 text-sm text-slate-500">
+              {isServerMode()
+                ? 'Data is stored in the server database (encrypted at rest). Export an encrypted backup file — you will need the same passphrase to restore it.'
+                : 'You are in offline mode: data lives in this browser. Export an encrypted backup file before clearing browser data.'}
             </p>
+            <div className="mb-4">
+              <Field
+                label="Backup passphrase"
+                hint="Minimum 8 characters. Required to export AND to restore. If forgotten, the backup cannot be recovered."
+              >
+                <Input
+                  type="password"
+                  value={backupPass}
+                  onChange={(e) => setBackupPass(e.target.value)}
+                  placeholder="Enter backup passphrase"
+                  autoComplete="new-password"
+                />
+              </Field>
+            </div>
             <div className="flex flex-wrap gap-2">
-              <Btn onClick={doExport}>⬇ Export backup</Btn>
-              <Btn variant="ghost" onClick={() => fileRef.current?.click()}>
-                ⬆ Restore backup
+              <Btn onClick={doExport} disabled={busyAction === 'export'}>
+                {busyAction === 'export' ? 'Encrypting…' : '⬇ Export encrypted backup'}
+              </Btn>
+              <Btn variant="ghost" onClick={() => fileRef.current?.click()} disabled={busyAction === 'import'}>
+                {busyAction === 'import' ? 'Restoring…' : '⬆ Restore backup'}
               </Btn>
               <input
                 ref={fileRef}
@@ -117,8 +159,8 @@ export default function Settings() {
                 className="hidden"
                 aria-label="Restore backup file"
               />
-              <Btn variant="danger" onClick={doReset}>
-                Reset demo data
+              <Btn variant="danger" onClick={doReset} disabled={busyAction === 'reset'}>
+                {busyAction === 'reset' ? 'Resetting…' : 'Reset demo data'}
               </Btn>
             </div>
             {importMsg && (
@@ -143,7 +185,7 @@ export default function Settings() {
                     onChange={(e) => setPw((p) => ({ ...p, old: e.target.value }))}
                   />
                 </Field>
-                <Field label="New password" hint="At least 6 characters">
+                <Field label="New password" hint="At least 8 characters">
                   <Input
                     type="password"
                     value={pw.neu}
@@ -165,7 +207,10 @@ export default function Settings() {
       </div>
 
       <p className="mt-6 text-center text-xs text-slate-400">
-        School Management System v0.1.0 · data is stored locally in your browser
+        School Management System v0.2.0 ·{' '}
+        {isServerMode()
+          ? 'data stored in the encrypted server database'
+          : 'offline mode — data stored in this browser'}
       </p>
     </>
   );

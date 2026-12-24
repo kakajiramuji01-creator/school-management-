@@ -1,6 +1,31 @@
-// Session auth with brute-force lockout (demo-grade; see README).
-import { getDb, updateDb } from './db.js';
-import { hashPassword } from './hash.js';
+// Authentication — server-backed in PRIMARY mode, local fallback offline.
+//
+// Server mode: credentials are verified by the backend (scrypt hashes in
+// the encrypted SQLite database, DB-backed lockout). The session is an
+// HttpOnly cookie holding a random token whose SHA-256 hash is stored in
+// the DB — it cannot be forged by editing browser storage, and logout /
+// expiry truly invalidate it server-side. The legacy sessionStorage
+// session is IGNORED in server mode.
+//
+// Local mode (no backend reachable — static hosting / offline file):
+// same behaviour as before, but passwords are verified with PBKDF2 and
+// upgraded from the legacy demo hash on first successful login. This
+// mode is for demo/offline use only; the security boundary is the server.
+import {
+  apiFetch,
+  clearServerCache,
+  getDb,
+  getMode,
+  getServerUser,
+  isServerMode,
+  loadServerDb,
+  notifyDb,
+  probeServer,
+  setServerUser,
+  setSessionExpiredHandler,
+  updateDb,
+} from './db.js';
+import { hashPasswordStrong, needsUpgrade, verifyPassword } from './hash.js';
 
 const SESSION_KEY = 'schoolmgmt:session';
 const LOCK_PREFIX = 'schoolmgmt:lock:';
@@ -8,7 +33,58 @@ const MAX_ATTEMPTS = 5;
 const LOCK_MS = 60_000;
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
-export function login(username, password) {
+export const ROLE_LABEL = { admin: 'Administrator', teacher: 'Teacher', student: 'Student' };
+
+// When the server reports 401 mid-session, drop the cached user + data so
+// route guards re-render and send the user back to /login.
+setSessionExpiredHandler(() => {
+  setServerUser(null);
+  clearServerCache();
+  notifyDb();
+});
+
+/** Synchronous current-user accessor used by pages (cache-backed). */
+export function currentUser() {
+  if (isServerMode()) return getServerUser();
+  const s = getSession();
+  if (!s) return null;
+  const u = getDb().users.find((x) => x.username === s.username);
+  if (!u) {
+    logout();
+    return null;
+  }
+  return u;
+}
+
+export async function login(username, password) {
+  const server = await probeServer();
+  if (server) {
+    let res;
+    try {
+      res = await apiFetch('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: String(username), password: String(password) }),
+      });
+    } catch {
+      return { ok: false, error: 'Could not reach the server. Please try again.' };
+    }
+    const j = await res.json().catch(() => null);
+    if (res.ok && j && j.ok && j.user) {
+      setServerUser(j.user);
+      try {
+        await loadServerDb();
+      } catch {
+        setServerUser(null);
+        clearServerCache();
+        return { ok: false, error: 'Signed in, but loading school data failed. Please retry.' };
+      }
+      notifyDb();
+      return { ok: true };
+    }
+    return { ok: false, error: (j && j.error) || 'Invalid username or password.' };
+  }
+
+  // ---- local fallback (offline demo mode) ----
   const key = LOCK_PREFIX + String(username).toLowerCase().trim();
   let lock = null;
   try {
@@ -24,8 +100,9 @@ export function login(username, password) {
 
   const uname = String(username).toLowerCase().trim();
   const user = getDb().users.find((u) => u.username.toLowerCase() === uname);
+  const okPw = user ? await verifyPassword(password, user.hash) : false;
 
-  if (!user || user.hash !== hashPassword(password)) {
+  if (!user || !okPw) {
     let prev = 0;
     if (lock) {
       const expired = lock.until > 0 && lock.until <= now;
@@ -36,7 +113,9 @@ export function login(username, password) {
       attempts >= MAX_ATTEMPTS
         ? { attempts: 0, until: now + LOCK_MS }
         : { attempts, until: 0 };
-    sessionStorage.setItem(key, JSON.stringify(payload));
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload));
+    } catch {}
     return {
       ok: false,
       error:
@@ -46,13 +125,37 @@ export function login(username, password) {
     };
   }
 
-  sessionStorage.removeItem(key);
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: user.username, at: now }));
+  try {
+    sessionStorage.removeItem(key);
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: user.username, at: now }));
+  } catch {}
+
+  // Upgrade legacy hashes to PBKDF2 transparently on first good login.
+  if (needsUpgrade(user.hash)) {
+    try {
+      const strong = await hashPasswordStrong(password);
+      updateDb((d) => {
+        const u = d.users.find((x) => x.username === user.username);
+        if (u) u.hash = strong;
+      });
+    } catch {}
+  }
+  notifyDb();
   return { ok: true };
 }
 
-export function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
+export async function logout() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {}
+  if (isServerMode()) {
+    setServerUser(null);
+    clearServerCache();
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
+    } catch {}
+  }
+  notifyDb();
 }
 
 export function getSession() {
@@ -60,7 +163,7 @@ export function getSession() {
     const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
     if (!s) return null;
     if (Date.now() - s.at > SESSION_MS) {
-      logout();
+      sessionStorage.removeItem(SESSION_KEY);
       return null;
     }
     return s;
@@ -69,32 +172,67 @@ export function getSession() {
   }
 }
 
-export function currentUser() {
-  const s = getSession();
-  if (!s) return null;
-  const u = getDb().users.find((x) => x.username === s.username);
-  if (!u) {
-    logout();
-    return null;
-  }
-  return u;
+/**
+ * Boot-time reconciliation: probe for a backend; in server mode trust
+ * ONLY the server session (GET /api/auth/me) and load the DB. In local
+ * mode there is nothing to do (currentUser() reads storage lazily).
+ */
+export async function initSession() {
+  const server = await probeServer();
+  if (!server) return;
+  try {
+    const res = await apiFetch('/api/auth/me');
+    if (res.ok) {
+      const j = await res.json().catch(() => null);
+      if (j && j.user) {
+        setServerUser(j.user);
+        await loadServerDb().catch(() => {});
+        notifyDb();
+        return;
+      }
+    }
+  } catch {}
+  setServerUser(null);
+  notifyDb();
 }
 
-export function changePassword(oldPw, newPw) {
+export async function changePassword(oldPw, newPw) {
+  if (String(newPw || '').length < 8) {
+    return { ok: false, error: 'New password must be at least 8 characters.' };
+  }
+  if (isServerMode()) {
+    let res;
+    try {
+      res = await apiFetch('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ oldPassword: String(oldPw), newPassword: String(newPw) }),
+      });
+    } catch {
+      return { ok: false, error: 'Could not reach the server.' };
+    }
+    const j = await res.json().catch(() => null);
+    if (res.status === 401 && (!j || !j.error)) {
+      setServerUser(null);
+      clearServerCache();
+      notifyDb();
+      return { ok: false, error: 'Session expired. Please sign in again.' };
+    }
+    if (res.ok && j && j.ok) return { ok: true };
+    return { ok: false, error: (j && j.error) || 'Could not change password.' };
+  }
+
   const s = getSession();
   if (!s) return { ok: false, error: 'Not signed in.' };
   const user = getDb().users.find((u) => u.username === s.username);
-  if (!user || user.hash !== hashPassword(oldPw)) {
+  if (!user || !(await verifyPassword(oldPw, user.hash))) {
     return { ok: false, error: 'Current password is incorrect.' };
   }
-  if (!newPw || String(newPw).length < 6) {
-    return { ok: false, error: 'New password must be at least 6 characters.' };
-  }
+  const strong = await hashPasswordStrong(newPw);
   updateDb((d) => {
     const u = d.users.find((x) => x.username === s.username);
-    if (u) u.hash = hashPassword(newPw);
+    if (u) u.hash = strong;
   });
   return { ok: true };
 }
 
-export const ROLE_LABEL = { admin: 'Administrator', teacher: 'Teacher', student: 'Student' };
+export { getMode };

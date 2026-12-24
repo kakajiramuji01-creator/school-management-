@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { currentUser, logout, ROLE_LABEL } from '../lib/auth.js';
+import { getSyncError, isServerMode } from '../lib/db.js';
 import { useDb } from '../lib/useDb.js';
 
 const NAV = {
@@ -66,10 +67,12 @@ export default function Layout() {
 
   const schoolName = db.settings?.schoolName || 'School Management';
 
-  const doLogout = () => {
-    logout();
+  const doLogout = async () => {
+    await logout();
     navigate('/login', { replace: true });
   };
+
+  const syncError = isServerMode() ? getSyncError() : '';
 
   return (
     <div className="flex min-h-screen">
@@ -160,6 +163,11 @@ export default function Layout() {
             Exit
           </button>
         </header>
+        {syncError && (
+          <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 md:px-6">
+            ⚠️ Changes could not be saved to the server: {syncError} Please check your connection and try the action again.
+          </div>
+        )}
         <main className="flex-1 px-4 py-5 md:px-6 md:py-6">
           <Outlet />
         </main>

@@ -195,7 +195,14 @@ function StudentDashboard({ db, user }) {
   const myFees = db.fees.filter((f) => f.studentId === user.refId);
   const fees = feeSummary(myFees);
 
-  const myMarks = db.marks.filter((m) => m.examId === 'ex_mid' && m.studentId === user.refId);
+  // Latest exam that actually has marks for this student (not hard-coded).
+  const latestExamId =
+    [...db.exams]
+      .reverse()
+      .find((e) => db.marks.some((m) => m.examId === e.id && m.studentId === user.refId))?.id ||
+    db.exams[0]?.id ||
+    '';
+  const myMarks = db.marks.filter((m) => m.examId === latestExamId && m.studentId === user.refId);
   const result = resultSummary(myMarks);
 
   return (
@@ -218,7 +225,7 @@ function StudentDashboard({ db, user }) {
           tone={fees.due === 0 ? 'green' : 'amber'}
         />
         <Stat
-          label="Mid-Term Result"
+          label="Latest Result"
           value={result.count ? `${result.pct}%` : '—'}
           sub={result.count ? `Grade ${result.grade}` : 'not published'}
           tone="blue"
