@@ -13,6 +13,7 @@
 // mode is for demo/offline use only; the security boundary is the server.
 import {
   apiFetch,
+  clearAuthToken,
   clearServerCache,
   getDb,
   getMode,
@@ -21,6 +22,7 @@ import {
   loadServerDb,
   notifyDb,
   probeServer,
+  setAuthToken,
   setServerUser,
   setSessionExpiredHandler,
   updateDb,
@@ -39,6 +41,7 @@ export const ROLE_LABEL = { admin: 'Administrator', teacher: 'Teacher', student:
 // route guards re-render and send the user back to /login.
 setSessionExpiredHandler(() => {
   setServerUser(null);
+  clearAuthToken();
   clearServerCache();
   notifyDb();
 });
@@ -71,6 +74,7 @@ export async function login(username, password) {
     const j = await res.json().catch(() => null);
     if (res.ok && j && j.ok && j.user) {
       setServerUser(j.user);
+      if (j.token) setAuthToken(j.token);
       try {
         await loadServerDb();
       } catch {
@@ -149,11 +153,12 @@ export async function logout() {
     sessionStorage.removeItem(SESSION_KEY);
   } catch {}
   if (isServerMode()) {
-    setServerUser(null);
-    clearServerCache();
     try {
       await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
     } catch {}
+    setServerUser(null);
+    clearAuthToken();
+    clearServerCache();
   }
   notifyDb();
 }
@@ -213,6 +218,7 @@ export async function changePassword(oldPw, newPw) {
     const j = await res.json().catch(() => null);
     if (res.status === 401 && (!j || !j.error)) {
       setServerUser(null);
+      clearAuthToken();
       clearServerCache();
       notifyDb();
       return { ok: false, error: 'Session expired. Please sign in again.' };

@@ -84,7 +84,9 @@ test('backend server (HTTP + SQLite + encryption + RBAC)', async (t) => {
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, true);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
-    assert.match(r.headers.get('content-security-policy') || '', /frame-ancestors/);
+    assert.match(r.headers.get('content-security-policy') || '', /frame-ancestors 'self'/);
+    assert.ok(!(r.headers.get('content-security-policy') || '').includes("'none'"), 'preview iframe framing allowed');
+    assert.notEqual(r.headers.get('x-frame-options'), 'DENY');
   });
 
   await t.test('unauthenticated and forged sessions are rejected', async () => {
@@ -126,6 +128,19 @@ test('backend server (HTTP + SQLite + encryption + RBAC)', async (t) => {
     assert.equal(dbRes.json.state.students.length, 18);
     assert.ok(dbRes.json.state.users.every((u) => u.hash === ''), 'hashes stripped');
     assert.ok(!dbRes.text.includes('scrypt$'), 'no hash material in response');
+  });
+
+  await t.test('Bearer token works when cookies are blocked (embedded preview)', async () => {
+    const r = await login('teacher3', 'teach123');
+    assert.equal(r.status, 200);
+    assert.ok(r.json.token, 'login returns token for header fallback');
+    const dbRes = await api('/api/db', { rawHeaders: { Authorization: `Bearer ${r.json.token}` } });
+    assert.equal(dbRes.status, 200, 'header-only auth accepted');
+    const me = await api('/api/auth/me', { rawHeaders: { Authorization: `Bearer ${r.json.token}` } });
+    assert.equal(me.json.user.username, 'teacher3');
+    assert.equal(me.json.user.token, undefined, '/me does not leak the token');
+    const bad = await api('/api/db', { rawHeaders: { Authorization: 'Bearer garbage' } });
+    assert.equal(bad.status, 401);
   });
 
   await t.test('database file contains no plaintext (encrypted at rest)', async () => {

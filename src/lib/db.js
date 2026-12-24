@@ -69,12 +69,45 @@ export function isServerMode() {
 
 // ------------------------------------------------------------- API client
 
+// Session token fallback: the primary session mechanism is the server's
+// HttpOnly cookie. In embedded-preview iframes (cross-site contexts)
+// browsers withhold SameSite=Lax cookies, so the client ALSO sends the
+// server-issued token as an Authorization: Bearer header. The token is
+// kept only in sessionStorage (tab-scoped, cleared on logout/expiry);
+// the server stores only its SHA-256 hash and can revoke it any time.
+const TOKEN_KEY = 'schoolmgmt:token';
+let authToken = null;
+
+export function setAuthToken(t) {
+  authToken = t || null;
+  try {
+    if (authToken) sessionStorage.setItem(TOKEN_KEY, authToken);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
+
+export function getAuthToken() {
+  if (authToken) return authToken;
+  try {
+    authToken = sessionStorage.getItem(TOKEN_KEY) || null;
+  } catch {
+    authToken = null;
+  }
+  return authToken;
+}
+
+export function clearAuthToken() {
+  setAuthToken(null);
+}
+
 export async function apiFetch(path, opts = {}) {
+  const token = getAuthToken();
   return fetch(path, {
     credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       'X-School-Client': '1',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.headers || {}),
     },
     ...opts,

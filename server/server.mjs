@@ -346,11 +346,15 @@ export async function startServer(opts = {}) {
   }
 
   // ---------------------------------------------------------- http helpers
+  // NOTE on framing: the live-preview environment embeds this app in an
+  // iframe. `frame-ancestors 'none'` / X-Frame-Options: DENY would make
+  // the browser refuse to display it there at all (blank/error page), so
+  // framing is restricted to self + the preview hosts instead. Click-
+  // jacking protection for other origins is preserved.
   const SECURITY_HEADERS = {
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self' https://*.e2b.app https://e2b.app https://*.arena.ai https://arena.ai; base-uri 'self'; form-action 'self'",
     'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
   };
 
@@ -415,8 +419,22 @@ export async function startServer(opts = {}) {
     return wantsSecureCookie(req) ? `${attrs}; Secure` : attrs;
   }
 
+  // A session token can arrive either as the HttpOnly cookie (preferred)
+  // or as an Authorization: Bearer header. The header path exists for
+  // embedded-preview environments where cross-site iframe contexts block
+  // SameSite=Lax cookies; the browser client keeps the header token in
+  // sessionStorage (tab-scoped) as a fallback.
+  function resolveToken(req) {
+    const auth = req.headers.authorization || '';
+    if (auth.startsWith('Bearer ')) {
+      const t = auth.slice(7).trim();
+      if (t) return t;
+    }
+    return parseCookies(req)[COOKIE] || null;
+  }
+
   function getAuthUser(req) {
-    const token = parseCookies(req)[COOKIE];
+    const token = resolveToken(req);
     if (!token) return null;
     const row = sql.get('SELECT username, expires_at FROM sessions WHERE token_hash = ?', hashToken(token));
     if (!row) return null;
@@ -429,7 +447,7 @@ export async function startServer(opts = {}) {
       sql.run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token));
       return null;
     }
-    return publicUser(raw);
+    return { ...publicUser(raw), token };
   }
 
   function requireAuth(req) {
@@ -520,7 +538,7 @@ export async function startServer(opts = {}) {
         now + SESSION_MS
       );
     });
-    sendJson(res, 200, { ok: true, user: publicUser(fresh) }, { 'Set-Cookie': sessionCookie(req, token, Math.floor(SESSION_MS / 1000)) });
+    sendJson(res, 200, { ok: true, user: publicUser(fresh), token }, { 'Set-Cookie': sessionCookie(req, token, Math.floor(SESSION_MS / 1000)) });
   }
 
   async function handleApi(req, res, pathname) {
@@ -538,7 +556,7 @@ export async function startServer(opts = {}) {
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
       await readJsonBody(req).catch(() => ({}));
-      const token = parseCookies(req)[COOKIE];
+      const token = resolveToken(req);
       if (token) sql.run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token));
       sendJson(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
       return;
@@ -547,7 +565,7 @@ export async function startServer(opts = {}) {
     if (pathname === '/api/auth/me' && method === 'GET') {
       const user = getAuthUser(req);
       if (!user) sendJson(res, 401, { ok: false, error: 'Not signed in.' });
-      else sendJson(res, 200, { ok: true, user });
+      else sendJson(res, 200, { ok: true, user: publicUser(user) });
       return;
     }
 
@@ -634,7 +652,7 @@ export async function startServer(opts = {}) {
         throw e;
       }
       // Invalidate other sessions (users/passwords may have changed).
-      const token = parseCookies(req)[COOKIE];
+      const token = resolveToken(req);
       if (token) {
         sql.run('DELETE FROM sessions WHERE token_hash != ?', hashToken(token));
       } else {
