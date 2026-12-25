@@ -9,7 +9,19 @@ school-management-/
 ├── build-installer.bat       # Windows one-click installer build
 ├── .github/workflows/main.yml  # CI: build Windows installer (manual dispatch)
 ├── test/
-│   └── domain.test.mjs       # unit tests for pure domain logic
+│   ├── domain.test.mjs       # unit tests for pure domain logic
+│   ├── game.test.mjs         # unit tests for the racing game logic (levels, track, score)
+│   └── smoke.mjs             # end-to-end smoke test (seed, auth, CRUD, backup)
+├── public/
+│   └── game/                 # APEX RUSH — standalone canvas racing game (copied to dist/game)
+│       ├── index.html        # menus, HUD overlays, touch controls
+│       ├── style.css         # arcade UI styling (responsive, portrait + landscape)
+│       └── js/
+│           ├── logic.js      # pure logic: level curve, track generation, scoring (unit-tested)
+│           ├── sprites.js    # procedural art: cars, trees, buildings, skyline, backdrop
+│           ├── audio.js      # WebAudio engine + effects (no audio files)
+│           ├── render.js     # pseudo-3D road renderer, weather, post FX, HUD
+│           └── game.js       # state machine, physics, traffic, input, menus
 ├── src/
 │   ├── main.jsx              # React root (HashRouter)
 │   ├── App.jsx               # routes + auth/role guards
@@ -36,6 +48,10 @@ school-management-/
 │       └── Settings.jsx      # profile, backup export/import, reset, password
 └── dist/                     # production web build (gitignored)
 ```
+
+# Racing game
+- Served at `/game/index.html` (dev, build and Electron alike) and linked from the sidebar.
+- Saves best run, car paint and sound preference in `localStorage` (`apexrush:*`).
 
 # Runtime data
 - Web build: localStorage key `schoolmgmt:v1`

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="description"
+      content="APEX RUSH — a Need for Speed inspired browser racer. Real cars, real roads, rising difficulty, keyboard and touch controls."
+    />
+    <title>APEX RUSH — Nightfall Highway</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090b12'/%3E%3Cpath d='M7 21a9 9 0 0 1 18 0' stroke='%23ff6a1a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Cpath d='M16 21 21 12' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Race track"></canvas>
+
+      <!-- Live in-game touch controls (shown automatically on touch devices) -->
+      <div id="touch" class="touch hidden" aria-hidden="true">
+        <div class="touch-steer">
+          <button class="tbtn tbtn-steer" data-act="left" aria-label="Steer left">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="tbtn tbtn-steer" data-act="right" aria-label="Steer right">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="touch-pedals">
+          <button class="tbtn tbtn-brake" data-act="brake" aria-label="Brake">
+            <span class="tbtn-label">BRAKE</span>
+          </button>
+          <button class="tbtn tbtn-nitro" data-act="nitro" aria-label="Nitro boost">
+            <span class="tbtn-label">NITRO</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="topbar" class="topbar hidden">
+        <button id="btnPause" class="iconbtn" aria-label="Pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="7" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" />
+            <rect x="13.4" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" />
+          </svg>
+        </button>
+        <button id="btnMute" class="iconbtn" aria-label="Toggle sound">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.2L12 5.4v13.2L7.2 14.5H4z" fill="currentColor" />
+            <path class="wave" d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="overlay" class="overlay">
+        <!-- ═══════════════ START ═══════════════ -->
+        <section class="screen" data-screen="start">
+          <div class="screen-inner">
+            <header class="brand">
+              <div class="brand-kicker">NIGHTFALL HIGHWAY</div>
+              <h1 class="brand-title">APEX<span>RUSH</span></h1>
+              <div class="brand-sub">Real cars · Real roads · No mercy</div>
+            </header>
+
+            <div class="start-grid">
+              <div class="panel">
+                <div class="panel-title">BEST RUN</div>
+                <div class="best-row">
+                  <div>
+                    <div class="best-score" id="bestScore">0</div>
+                    <div class="best-label">points</div>
+                  </div>
+                  <div class="best-split">
+                    <div><span id="bestLevel">1</span><small>level</small></div>
+                    <div><span id="bestDistance">0.0</span><small>km</small></div>
+                  </div>
+                </div>
+                <div class="panel-title mt">CAR PAINT</div>
+                <div class="swatches" id="swatches" role="radiogroup" aria-label="Car paint"></div>
+                <button class="btn btn-primary" id="btnStart">
+                  <span>START ENGINE</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z" fill="currentColor" /></svg>
+                </button>
+              </div>
+
+              <div class="panel panel-controls">
+                <div class="panel-title">CONTROLS</div>
+                <ul class="controls">
+                  <li><kbd>◀</kbd><kbd>▶</kbd><span>or</span><kbd>A</kbd><kbd>D</kbd><em>Steer</em></li>
+                  <li><kbd>SPACE</kbd><em>Brake</em></li>
+                  <li><kbd>SHIFT</kbd><span>or</span><kbd>↑</kbd><em>Nitro</em></li>
+                  <li><kbd>P</kbd><span>or</span><kbd>ESC</kbd><em>Pause</em></li>
+                  <li class="touch-hint"><span class="tag">TOUCH</span>On-screen steering, brake &amp; nitro buttons appear on phones &amp; tablets.</li>
+                </ul>
+                <div class="panel-note">
+                  Throttle is automatic. Overtake traffic, chain clean passes to build your
+                  multiplier, and reach the distance target before your car is wrecked.
+                </div>
+              </div>
+            </div>
+
+            <div class="hint-row">
+              <span class="pill">ENDLESS LEVELS</span>
+              <span class="pill">DAY → NIGHT → STORM</span>
+              <span class="pill" id="soundPill">SOUND ON</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════ PAUSE ═══════════════ -->
+        <section class="screen hidden" data-screen="pause">
+          <div class="screen-inner narrow">
+            <h2 class="screen-title">PAUSED</h2>
+            <p class="screen-sub">Engine idling. The pack is waiting.</p>
+            <div class="btn-col">
+              <button class="btn btn-primary" id="btnResume">RESUME</button>
+              <button class="btn" id="btnRestart">RESTART LEVEL</button>
+              <button class="btn btn-ghost" id="btnQuit">QUIT TO MENU</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════ LEVEL CLEAR ═══════════════ -->
+        <section class="screen hidden" data-screen="clear">
+          <div class="screen-inner narrow">
+            <div class="clear-kicker">LEVEL <span id="clearLevelNo">1</span> CLEARED</div>
+            <h2 class="screen-title" id="clearLevelName">SUNSET STRIP</h2>
+            <div class="stats" id="clearStats"></div>
+            <div class="btn-col">
+              <button class="btn btn-primary" id="btnNextLevel">NEXT LEVEL →</button>
+              <button class="btn btn-ghost" id="btnQuit2">QUIT TO MENU</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════ GAME OVER ═══════════════ -->
+        <section class="screen hidden" data-screen="over">
+          <div class="screen-inner narrow">
+            <div class="clear-kicker danger">RUN OVER</div>
+            <h2 class="screen-title" id="overTitle">WRECKED</h2>
+            <div class="score-big" id="overScore">0</div>
+            <div class="score-big-label">FINAL SCORE</div>
+            <div class="stats" id="overStats"></div>
+            <div class="btn-col">
+              <button class="btn btn-primary" id="btnRetry">RACE AGAIN</button>
+              <button class="btn btn-ghost" id="btnQuit3">QUIT TO MENU</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </div>
+
+    <script src="js/logic.js"></script>
+    <script src="js/sprites.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/game.js"></script>
+  </body>
+</html>

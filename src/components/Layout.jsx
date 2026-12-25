@@ -58,6 +58,32 @@ function NavList({ role, onNavigate }) {
   );
 }
 
+function ArcadeLink({ onNavigate }) {
+  return (
+    <a
+      href="./game/index.html"
+      target="_blank"
+      rel="noopener"
+      onClick={onNavigate}
+      className="group mx-3 mt-4 flex items-center gap-3 rounded-lg border border-orange-400/30 bg-gradient-to-r from-orange-600/90 via-orange-500/85 to-rose-600/85 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-950/30 transition hover:brightness-110"
+      title="Play APEX RUSH — a Need for Speed style racer"
+    >
+      <span aria-hidden className="text-base">
+        🏎️
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        Apex Rush
+        <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-orange-100/80">
+          Racing game
+        </span>
+      </span>
+      <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest">
+        Play
+      </span>
+    </a>
+  );
+}
+
 export default function Layout() {
   const user = currentUser();
   const db = useDb();
@@ -87,6 +113,7 @@ export default function Layout() {
           </div>
         </div>
         <NavList role={user?.role} />
+        <ArcadeLink />
         <div className="mt-auto border-t border-slate-800 px-5 pt-4">
           <p className="truncate text-sm font-medium text-white">{user?.name}</p>
           <p className="text-xs text-slate-400">{ROLE_LABEL[user?.role]}</p>
@@ -110,6 +137,7 @@ export default function Layout() {
               <p className="text-xs text-slate-400">Session {db.settings?.session}</p>
             </div>
             <NavList role={user?.role} onNavigate={() => setDrawer(false)} />
+            <ArcadeLink onNavigate={() => setDrawer(false)} />
             <div className="mt-auto border-t border-slate-800 px-5 pt-4">
               <p className="truncate text-sm font-medium text-white">{user?.name}</p>
               <p className="text-xs text-slate-400">{ROLE_LABEL[user?.role]}</p>
