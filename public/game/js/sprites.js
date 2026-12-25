@@ -729,6 +729,278 @@
   }
 
   // ─────────────────────────────────────────────────────────────
+  // Photoreal car sprites
+  // AI-generated studio renders, chroma-keyed to alpha and shipped as
+  // compressed WebP (≈390 KB for the whole fleet). They are tinted and
+  // lit per theme on an offscreen canvas, so paint choice, day/night and
+  // brake-light glow all stay dynamic.
+  // ─────────────────────────────────────────────────────────────
+  var PHOTOS = {
+    hero: 'assets/car-hero.webp',
+    sedan: 'assets/car-sedan.webp',
+    suv: 'assets/car-suv.webp',
+    truck: 'assets/car-truck.webp',
+    hatch: 'assets/car-hatch.webp',
+    sport: 'assets/car-sport-blue.webp',
+  };
+
+  var TRAFFIC_FLEET = [
+    { key: 'sedan', type: 'sedan', worldW: 880 },
+    { key: 'suv', type: 'suv', worldW: 960 },
+    { key: 'hatch', type: 'hatch', worldW: 820 },
+    { key: 'sport', type: 'sport', worldW: 890 },
+    { key: 'truck', type: 'truck', worldW: 1060 },
+  ];
+
+  var photoImages = {};
+  var photosReady = false;
+  var photoRequest = null;
+  var heroCache = {};
+  var heroLights = null;
+
+  var lampCache = {};
+  var lampBoxCache = {};
+
+  /**
+   * Isolated tail-lamp pixels of a car render, so repainting the body never
+   * repaints the light clusters — a red car stays red when you choose cyan.
+   */
+  function lampLayer(key) {
+    if (lampCache[key] !== undefined) return lampCache[key];
+    var img = photo(key);
+    if (!img) {
+      lampCache[key] = null;
+      return null;
+    }
+    var w = img.naturalWidth;
+    var h = img.naturalHeight;
+    var flat = flatCanvas(img);
+    var data;
+    try {
+      data = flat.getContext('2d').getImageData(0, 0, w, h).data;
+    } catch (e) {
+      lampCache[key] = null;
+      return null;
+    }
+    var mask = mk(w, h);
+    var mctx = mask.getContext('2d');
+    var mimg = mctx.createImageData(w, h);
+    var px = mimg.data;
+    for (var i = 0; i < data.length; i += 4) {
+      var r = data[i];
+      var g = data[i + 1];
+      var b = data[i + 2];
+      if (data[i + 3] > 180 && r > 115 && r - g > 52 && r - b > 52) {
+        px[i] = 255;
+        px[i + 1] = 255;
+        px[i + 2] = 255;
+        px[i + 3] = 255;
+      }
+    }
+    mctx.putImageData(mimg, 0, 0);
+
+    var lamps = mk(w, h);
+    var lctx = lamps.getContext('2d');
+    lctx.drawImage(img, 0, 0, w, h);
+    lctx.globalCompositeOperation = 'destination-in';
+    lctx.drawImage(mask, 0, 0);
+    lampCache[key] = lamps;
+    return lamps;
+  }
+
+  /** tail-lamp boxes (0..1 of width/height) for a given car photo */
+  function lampBoxes(key) {
+    if (lampBoxCache[key] !== undefined) return lampBoxCache[key];
+    var img = photo(key);
+    lampBoxCache[key] = img ? detectLights(flatCanvas(img)) : null;
+    return lampBoxCache[key];
+  }
+
+  /** flat copy of a photo so getImageData can read its pixels */
+  function flatCanvas(img) {
+    var c = mk(img.naturalWidth, img.naturalHeight);
+    c.getContext('2d').drawImage(img, 0, 0);
+    return c;
+  }
+
+  function loadPhotos(done) {
+    if (photosReady) {
+      if (done) done(true);
+      return;
+    }
+    if (photoRequest) {
+      if (done) photoRequest.push(done);
+      return;
+    }
+    photoRequest = done ? [done] : [];
+    var keys = Object.keys(PHOTOS);
+    var pending = keys.length;
+    var finish = function () {
+      if (--pending > 0) return;
+      var ok = 0;
+      for (var i = 0; i < keys.length; i++) {
+        var im = photoImages[keys[i]];
+        if (im && im.naturalWidth) ok++;
+      }
+      photosReady = ok === keys.length;
+      cache = {};
+      heroCache = {};
+      var cbs = photoRequest || [];
+      photoRequest = null;
+      for (var c = 0; c < cbs.length; c++) cbs[c](photosReady);
+    };
+    for (var k = 0; k < keys.length; k++) {
+      var img = new Image();
+      img.decoding = 'async';
+      img.onload = finish;
+      img.onerror = finish;
+      img.src = PHOTOS[keys[k]];
+      photoImages[keys[k]] = img;
+    }
+  }
+
+  function photo(key) {
+    var img = photoImages[key];
+    return img && img.naturalWidth ? img : null;
+  }
+
+  /**
+   * Bakes lighting into a car sprite: optional paint tint, optional night
+   * grade, plus a clear-coat highlight pass. The original alpha cut-out is
+   * restored at the end so nothing bleeds outside the silhouette.
+   */
+  function gradeCar(src, opts) {
+    var w = src.naturalWidth || src.width;
+    var h = src.naturalHeight || src.height;
+    var c = mk(w, h);
+    var ctx = c.getContext('2d');
+    ctx.drawImage(src, 0, 0, w, h);
+
+    if (opts.tint) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = opts.tint;
+      ctx.fillRect(0, 0, w, h);
+      // clear-coat sparkle so the paint keeps its wet look
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.16;
+      ctx.drawImage(src, 0, 0, w, h);
+    }
+
+    var night = opts.night || 0;
+    if (night > 0.05) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.2 + night * 0.62;
+      ctx.fillStyle = night > 0.8 ? '#25344a' : '#392b47';
+      ctx.fillRect(0, 0, w, h);
+      // cool rim reflection picks the car out of the dark
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.07 * night;
+      ctx.drawImage(src, 0, 0, w, h);
+    }
+
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(src, 0, 0, w, h);
+
+    // lenses keep their own red regardless of body paint
+    if (opts.lamps !== false) {
+      var lamps = lampLayer(opts.key);
+      if (lamps) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(lamps, 0, 0, w, h);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    return c;
+  }
+
+  /** finds the red tail-light clusters so brake glow lands on the lenses */
+  function detectLights(canvas) {
+    var ctx = canvas.getContext('2d');
+    var w = canvas.width;
+    var h = canvas.height;
+    var data;
+    try {
+      data = ctx.getImageData(0, 0, w, h).data;
+    } catch (e) {
+      return [];
+    }
+    var boxes = [
+      { minX: 1e9, minY: 1e9, maxX: -1, maxY: -1, n: 0 },
+      { minX: 1e9, minY: 1e9, maxX: -1, maxY: -1, n: 0 },
+    ];
+    var mid = w / 2;
+    for (var y = Math.floor(h * 0.32); y < h; y += 2) {
+      for (var x = 0; x < w; x += 2) {
+        var i = (y * w + x) * 4;
+        if (data[i + 3] < 200) continue;
+        var r = data[i];
+        var g = data[i + 1];
+        var b = data[i + 2];
+        // saturated lamp red only — paint tint must never register
+        if (r > 130 && r - g > 70 && r - b > 70) {
+          var box = boxes[x < mid ? 0 : 1];
+          box.n++;
+          if (x < box.minX) box.minX = x;
+          if (x > box.maxX) box.maxX = x;
+          if (y < box.minY) box.minY = y;
+          if (y > box.maxY) box.maxY = y;
+        }
+      }
+    }
+    var out = [];
+    for (var k = 0; k < boxes.length; k++) {
+      var bx = boxes[k];
+      if (bx.n < 20) continue;
+      out.push({
+        x: bx.minX / w,
+        y: bx.minY / h,
+        w: (bx.maxX - bx.minX) / w,
+        h: (bx.maxY - bx.minY) / h,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Hero (player) car for a theme + paint. Cached, because grading is
+   * only done when the paint, theme or quality changes.
+   */
+  function heroFor(themeKey, paint) {
+    var pal = PALETTES[themeKey] || PALETTES.sunset;
+    var tint = paint && (paint.tint || paint.body);
+    var cacheKey = themeKey + '|' + (tint || 'white') + '|' + (pal.night > 0.05 ? 'n' : 'd');
+    if (heroCache[cacheKey]) return heroCache[cacheKey];
+
+    var img = photo('hero');
+    var canvas;
+    if (img) {
+      if (!heroLights) heroLights = lampBoxes('hero');
+      canvas = gradeCar(img, { tint: tint, night: pal.night || 0, key: 'hero' });
+    } else {
+      // procedural fallback (e.g. assets blocked)
+      canvas = mk(620, 420);
+      drawCarRear(canvas.getContext('2d'), 620, 420, pal, {
+        color: paint || CAR_COLORS[0],
+        type: 'sport',
+        night: 0,
+        isolated: false,
+      });
+    }
+    var entry = {
+      canvas: canvas,
+      w: canvas.width,
+      h: canvas.height,
+      lights: heroLights || [],
+    };
+    heroCache[cacheKey] = entry;
+    return entry;
+  }
+
+  // ─────────────────────────────────────────────────────────────
   // Cars (drawn from behind — the view you get in a chase cam)
   // ─────────────────────────────────────────────────────────────
   var CAR_COLORS = [
@@ -1584,14 +1856,40 @@
 
   function buildCars(pal, colorList) {
     var cars = [];
-    var types = ['sedan', 'sport', 'suv', 'van', 'sedan', 'sport', 'truck', 'sedan'];
-    for (var i = 0; i < colorList.length; i++) {
+    var night = pal.night || 0;
+    var i;
+
+    // photographic fleet first — same studio lighting for every body
+    for (i = 0; i < TRAFFIC_FLEET.length; i++) {
+      var def = TRAFFIC_FLEET[i];
+      var img = photo(def.key);
+      if (!img) continue;
+      var graded = gradeCar(img, { tint: null, night: night, key: def.key });
       cars.push({
-        key: 'car' + i,
-        type: types[i % types.length],
-        color: colorList[i],
-        sprite: makeCarSprite(pal, { type: types[i % types.length], color: colorList[i] }),
+        key: def.key,
+        type: def.type,
+        color: colorList ? colorList[i % colorList.length] : CAR_COLORS[0],
+        sprite: {
+          canvas: graded,
+          worldW: def.worldW,
+          worldH: def.worldW * (graded.height / graded.width),
+          lights: lampBoxes(def.key) || [],
+        },
       });
+    }
+
+    // procedural fallback so the road is never empty if assets fail
+    if (!cars.length) {
+      var types = ['sedan', 'sport', 'suv', 'sedan', 'sport', 'truck', 'sedan', 'suv'];
+      for (i = 0; i < types.length; i++) {
+        var col = colorList ? colorList[i % colorList.length] : CAR_COLORS[i % CAR_COLORS.length];
+        cars.push({
+          key: 'car' + i,
+          type: types[i],
+          color: col,
+          sprite: makeCarSprite(pal, { type: types[i], color: col }),
+        });
+      }
     }
     return cars;
   }
@@ -1599,6 +1897,16 @@
   root.RacerSprites = {
     PALETTES: PALETTES,
     CAR_COLORS: CAR_COLORS,
+    loadPhotos: loadPhotos,
+    photosReady: function () {
+      return photosReady;
+    },
+    heroFor: heroFor,
+    resetCars: function () {
+      for (var k in cache) cache[k].cars = null;
+      heroCache = {};
+    },
+    detectLights: detectLights,
     buildSprites: buildSprites,
     drawCarRear: drawCarRear,
     drawTruckRear: drawTruckRear,

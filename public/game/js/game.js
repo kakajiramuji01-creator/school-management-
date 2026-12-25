@@ -1012,6 +1012,10 @@
   // ─────────────────────────────────────────────────────────────
   // boot
   // ─────────────────────────────────────────────────────────────
+  var photosLoaded = false;
+  var photosFailed = false;
+  var pendingStart = false;
+
   function boot() {
     canvasEl = doc.getElementById('game');
     overlayEl = doc.getElementById('overlay');
@@ -1051,6 +1055,36 @@
     state = 'menu';
     showScreen('start');
 
+    // The car renders are local WebP files, so they resolve almost instantly;
+    // procedural art covers the few frames in between.
+    var startLabel = doc.querySelector('#btnStart span');
+    if (startLabel) startLabel.textContent = 'WARMING UP';
+    S.loadPhotos(function (ok) {
+      photosLoaded = ok;
+      photosFailed = !ok;
+      if (startLabel) startLabel.textContent = 'START ENGINE';
+      if (!ok) {
+        // assets blocked: keep playing with the drawn cars
+        if (pendingStart) {
+          pendingStart = false;
+          startGame();
+        }
+        return;
+      }
+      // swap the procedural cars for the photographic ones
+      S.resetCars();
+      if (G && G.level && (state === 'menu' || state === 'countdown')) {
+        var colors = themeColorsForCars();
+        R.setTheme(G.level.theme.key, colors);
+        S.buildSprites(G.level.theme.key, colors);
+        if (state === 'countdown') spawnTraffic();
+      }
+      if (pendingStart) {
+        pendingStart = false;
+        startGame();
+      }
+    });
+
     bindKeyboard();
     bindTouch();
 
@@ -1058,6 +1092,10 @@
       if (!A.isReady()) A.init();
       A.resume();
       A.ui();
+      if (!photosLoaded && !photosFailed) {
+        pendingStart = true;
+        return;
+      }
       startGame();
     });
     doc.getElementById('btnResume').addEventListener('click', function () {

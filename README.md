@@ -27,8 +27,10 @@ Click a demo credential on the login screen to fill it automatically. Passwords 
 ## 🏎️ Apex Rush — the built-in racing game
 
 A full Need-for-Speed-style arcade racer that ships with the app. Pure HTML5 canvas, **no
-dependencies, no image or audio files** — every car, tree, skyline and engine note is generated
-at runtime, so it also works offline and from `file://` inside the desktop build.
+dependencies and no audio files** — the engine note is synthesised live and every tree, skyline
+and billboard is generated at runtime, so it also works offline and from `file://` inside the
+desktop build. The only art files are the six photographic car renders in `public/game/assets/`
+(≈390 KB of WebP); if they can't be loaded the game falls back to the drawn cars and keeps going.
 
 Open it from the sidebar (**Apex Rush → Play**) or directly:
 
@@ -41,9 +43,12 @@ Open it from the sidebar (**Apex Rush → Play**) or directly:
 - **Pseudo-3D road engine** — curve/hill segments projected in perspective, 4 hand-tuned themes
   (Sunset Strip → Neon Dusk → Midnight City → Storm Run) with matching sky, haze, lighting,
   street lamps, city blocks, palms and rain.
-- **Procedural cars** — every vehicle (hero car + 8 traffic types/colours, incl. articulated
-  trucks) is drawn from gradients and path geometry: glass reflections, LED tail lights with
-  bloom, diffusers, exhausts, paint sheen and night lighting.
+- **Photoreal cars** — the hero car and five traffic bodies (sedan, SUV, hatch, sports coupe,
+  box truck) are studio-style photo renders shot from directly behind, chroma-keyed to
+  transparency and shipped as compressed WebP. At runtime they are *re-lit* on an offscreen
+  canvas: your paint choice tints the body, each theme grades it for day/dusk/night, tail-light
+  clusters are detected and restored so they stay red on any paint, and brake/nitro glow is
+  composited on top of the lenses and exhaust tips.
 - **Gameplay** — automatic throttle, nitro boost, brake, traffic that changes lanes, near-miss
   bonuses, combo multiplier up to ×8, damage model, and distance targets that get longer, traffic
   that gets denser, roads that get tighter and cars that get faster every level.

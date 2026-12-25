@@ -157,7 +157,7 @@
 
   // ── main draw ────────────────────────────────────────────────
   function draw(G) {
-    if (!ctx || !theme) return;
+    if (!ctx || !theme || !G || !G.track || !G.level) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     var pal = theme.pal;
@@ -471,6 +471,33 @@
     ctx.restore();
 
     drawSpriteClipped(sprite.canvas, dx, dy, dw, dh, rec.clip, rec.fog);
+
+    // tail lamps read at night — a car should never look like a flat cut-out
+    var nightAmt = theme.pal.night || 0;
+    var lights = sprite.lights || [];
+    if (nightAmt > 0.25 && lights.length && rec.fog < 0.8) {
+      var vis = Math.min(dh, rec.clip > 0 ? rec.clip - dy : dh);
+      var hot = nightAmt * (1 - rec.fog) * 0.5;
+      if (vis > dh * 0.5) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (var li = 0; li < lights.length; li++) {
+          var lb = lights[li];
+          var gx = dx + (lb.x + lb.w * 0.5) * dw;
+          var gy = dy + (lb.y + lb.h * 0.5) * dh;
+          var gr = Math.max(2, dw * 0.13);
+          var gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+          gg.addColorStop(0, 'rgba(255,70,45,' + hot + ')');
+          gg.addColorStop(0.55, 'rgba(255,20,10,' + hot * 0.35 + ')');
+          gg.addColorStop(1, 'rgba(255,0,0,0)');
+          ctx.fillStyle = gg;
+          ctx.beginPath();
+          ctx.ellipse(gx, gy, gr, gr * 0.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
   }
 
   function drawLightPool(seg, light, fog) {
@@ -518,11 +545,14 @@
       ctx.fill();
       ctx.restore();
     }
-    var base = Math.min(W * 0.46, H * 0.82);
-    if (W > H * 1.4) base = Math.min(W * 0.34, H * 0.66);
+    var base = Math.min(W * 0.46, H * 0.8);
+    if (W > H * 1.4) base = Math.min(W * 0.34, H * 0.62);
     if (W < 560) base = W * 0.62;
+
+    // photoreal hero car, graded for the current paint + lighting
+    var hero = S.heroFor(themeKey, G.paint);
     var carW = base;
-    var carH = carW * (420 / 620);
+    var carH = carW * (hero.h / hero.w);
 
     var centerX = W / 2 + steer * W * 0.045 + (G.crashSpin || 0) * W * 0.1;
     var bob = Math.sin(G.time * 13) * 1.4 * speedPct + Math.random() * 1.6 * speedPct;
@@ -530,42 +560,24 @@
     var bottom = G.touchMode && H > W * 1.15 ? H * 0.885 : H * 0.945;
 
     ctx.save();
-    // car shadow
-    ctx.globalAlpha = 0.5;
+    // contact shadow
+    ctx.globalAlpha = 0.55;
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(centerX, bottom - carH * 0.03, carW * 0.55, carH * 0.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(centerX, bottom - carH * 0.02, carW * 0.52, carH * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
     ctx.translate(centerX, bottom + bob);
-    ctx.rotate(steer * 0.035 + (G.crashSpin || 0) * 0.3);
+    ctx.rotate(steer * 0.028 + (G.crashSpin || 0) * 0.3);
 
-    // nitro flames first (behind body)
+    ctx.drawImage(hero.canvas, -carW / 2, -carH, carW, carH);
+
+    // exhaust afterburner on top of the body
     if (G.boosting) drawNitroFlames(carW, carH, G.time);
 
-    // paint reacts to ambient light so the hero car belongs in the scene
-    var night = theme.pal.night || 0;
-    var paint = G.paint;
-    if (night > 0.15) {
-      paint = {
-        body: S.dim(G.paint.body, 0.45 * night),
-        dark: S.dim(G.paint.dark, 0.3 * night),
-        glass: G.paint.glass,
-        name: G.paint.name,
-      };
-    }
-    ctx.save();
-    ctx.translate(-carW / 2, -carH);
-    ctx.scale(carW / 620, carH / 420);
-    S.drawCarRear(ctx, 620, 420, theme.pal, {
-      color: paint,
-      type: 'sport',
-      night: 0,
-      brake: G.braking,
-      isolated: false,
-    });
-    ctx.restore();
+    // brake / tail light glow sitting exactly on the lenses
+    drawHeroLights(hero, carW, carH, G);
 
     ctx.restore();
 
@@ -590,36 +602,72 @@
     }
   }
 
+  /**
+   * Exhaust afterburner — drawn on top of the body so the flame blooms out of
+   * the tailpipes instead of hiding behind the bumper.
+   */
   function drawNitroFlames(carW, carH, time) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    var baseY = -carH * 0.135;
-    for (var s2 = -1; s2 <= 1; s2 += 2) {
-      var fx = s2 * carW * 0.155;
-      var flick = 0.7 + Math.random() * 0.45;
-      var len = carH * 0.13 * flick;
-      var g = ctx.createLinearGradient(fx, baseY, fx, baseY + len);
-      g.addColorStop(0, 'rgba(205,250,255,0.85)');
-      g.addColorStop(0.35, 'rgba(80,200,255,0.5)');
-      g.addColorStop(0.75, 'rgba(40,110,255,0.18)');
-      g.addColorStop(1, 'rgba(20,40,180,0)');
+    for (var side = -1; side <= 1; side += 2) {
+      var fx = side * carW * 0.163;
+      var fy = -carH * 0.378;
+      var flick = 0.78 + Math.random() * 0.44;
+      var rx = carW * 0.03 * flick;
+      var ry = carH * 0.055 * flick;
+
+      // soft afterburner plume puffing out of the tailpipe
+      var g = ctx.createRadialGradient(fx, fy, 0, fx, fy, Math.max(rx, ry));
+      g.addColorStop(0, 'rgba(235,252,255,0.6)');
+      g.addColorStop(0.35, 'rgba(110,205,255,0.32)');
+      g.addColorStop(0.7, 'rgba(60,120,255,0.12)');
+      g.addColorStop(1, 'rgba(40,80,255,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(fx - carW * 0.032, baseY);
-      ctx.quadraticCurveTo(fx, baseY + len * 0.75, fx, baseY + len);
-      ctx.quadraticCurveTo(fx, baseY + len * 0.75, fx + carW * 0.032, baseY);
-      ctx.closePath();
+      ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      // hot blue core
-      ctx.fillStyle = 'rgba(230,252,255,' + (0.35 + Math.random() * 0.25) + ')';
+
+      // white-hot core right at the tip
+      var cg = ctx.createRadialGradient(fx, fy, 0, fx, fy, rx * 0.9);
+      cg.addColorStop(0, 'rgba(255,255,255,' + (0.3 + Math.random() * 0.2) + ')');
+      cg.addColorStop(1, 'rgba(190,240,255,0)');
+      ctx.fillStyle = cg;
       ctx.beginPath();
-      ctx.ellipse(fx, baseY + carH * 0.008, carW * 0.02, carH * 0.018 * flick, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx, fy, rx * 0.9, ry * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // ── particles / weather / streaks ────────────────────────────
+  function drawHeroLights(hero, carW, carH, G) {
+    var lights = hero.lights || [];
+    var night = theme.pal.night || 0;
+    if (!lights.length) return;
+    var hot = G.braking ? 1 : 0.3 + night * 0.28;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < lights.length; i++) {
+      var l = lights[i];
+      var lx = -carW / 2 + (l.x + l.w * 0.5) * carW;
+      var ly = -carH + (l.y + l.h * 0.5) * carH;
+      var rx = Math.max(carW * 0.09, l.w * carW * 0.62);
+      var ry = Math.max(carH * 0.02, l.h * carH * 0.8);
+      var g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rx);
+      g.addColorStop(0, 'rgba(255,60,40,' + 0.34 * hot + ')');
+      g.addColorStop(0.5, 'rgba(255,20,20,' + 0.14 * hot + ')');
+      g.addColorStop(1, 'rgba(255,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, rx, ry * 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Exhaust afterburner — drawn on top of the body so the flame blooms out of
+   * the tailpipes instead of hiding behind the bumper.
+   */
   function spawnParticle(x, y, vx, vy, life, type) {
     return { x: x, y: y, vx: vx, vy: vy, life: life, max: life, type: type, size: 2 + Math.random() * 6 };
   }

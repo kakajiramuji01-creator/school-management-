@@ -14,6 +14,7 @@ school-management-/
 │   └── smoke.mjs             # end-to-end smoke test (seed, auth, CRUD, backup)
 ├── public/
 │   └── game/                 # APEX RUSH — standalone canvas racing game (copied to dist/game)
+│       └── assets/           # 6 photographic car sprites (WebP, alpha-keyed)
 │       ├── index.html        # menus, HUD overlays, touch controls
 │       ├── style.css         # arcade UI styling (responsive, portrait + landscape)
 │       └── js/

@@ -137,3 +137,20 @@ test('math helpers behave', () => {
   assert.equal(first, L.makeRng(42)());
   assert.ok(first >= 0 && first < 1);
 });
+
+test('photoreal car assets ship with the game', () => {
+  const sprites = fs.readFileSync(new URL('../public/game/js/sprites.js', import.meta.url), 'utf8');
+  const files = [...sprites.matchAll(/'(assets\/car-[a-z-]+\.webp)'/g)].map((m) => m[1]);
+  assert.equal(files.length, 6, 'hero + five traffic bodies are referenced');
+  assert.equal(new Set(files).size, 6, 'each body is referenced once');
+  let total = 0;
+  for (const rel of files) {
+    const file = new URL('../public/game/' + rel, import.meta.url);
+    assert.ok(fs.existsSync(file), `${rel} exists`);
+    const head = fs.readFileSync(file).subarray(0, 12).toString('latin1');
+    assert.equal(head.slice(0, 4), 'RIFF', `${rel} is a RIFF container`);
+    assert.equal(head.slice(8, 12), 'WEBP', `${rel} is WebP`);
+    total += fs.statSync(file).size;
+  }
+  assert.ok(total < 900 * 1024, `car art stays under 900 KB (${Math.round(total / 1024)} KB)`);
+});
