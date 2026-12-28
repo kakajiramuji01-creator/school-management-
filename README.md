@@ -20,7 +20,12 @@ work live on the animated office floor:
 - **Inspector QA** then checks the deliverable and your office files. If it finds an error (missing
   email Subject, leftover TODO/placeholders, broken code brackets, missing slides/sections, duplicate
   or empty library files), QA alerts the owning agent, they discuss and **fix it**, and QA re-checks
-  until everything passes. The 🐛 "demo error test" toggle injects errors into a *copy* of the work
+  until everything passes. The fix conversation is three-way (QA alerts the owner, the owner asks a
+  helper agent, the helper suggests the fix), the lead can call a mid-work huddle with QA when trouble
+  appears during the work itself, and the whole check→discuss→fix→re-check loop runs for up to 3 rounds
+  (honestly reporting anything still unresolved instead of faking a pass). You can also just type your
+  own error (e.g. "website me button click nahi ho raha, error solve karo") — the team routes it to the
+  right specialist, discusses the likely causes, and delivers a step-by-step fix report. The 🐛 "demo error test" toggle injects errors into a *copy* of the work
   so you can watch detect → discuss → fix → re-check live; only the clean final file is saved.
 - The final deliverable is streamed in, can be copied/downloaded, and is **auto-saved to your office
   library** (`localStorage` key `virtual-office:v1`, renameable office name included). Everything

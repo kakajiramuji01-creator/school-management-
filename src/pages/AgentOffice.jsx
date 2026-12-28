@@ -13,6 +13,9 @@ import {
 const WORKSPACE_KEY = 'virtual-office:v1';
 
 const EXAMPLE_TASKS = [
+  '💻 Website me button click nahi ho raha, error solve karo',
+  '📊 Excel me #VALUE error aa raha hai, fix batao',
+  '🎨 Poster me text kat raha hai, design error fix karo',
   'Client ko project update wala email likho',
   'Is mahine ka budget report banao: budget 80000, kharcha 52300',
   'Team meeting ka agenda aur plan banao',
@@ -77,7 +80,7 @@ export default function AgentOffice() {
   const [feed, setFeed] = useState([
     {
       id: 'welcome', agentId: 'manager', toId: null,
-      text: 'Namaste Boss! 🙏 Ye aapka apna Virtual Office hai. Neeche koi bhi office kaam likho — team pehle aapas me baat karke plan pakka karegi, phir lead agent kaam karega aur baaki support karenge. Kaam ke baad QA har cheez check karega; galti milegi to agent aapas me baat karke khud fix kar dega! 🛠️ Final file aapki office library me save ho jayegi.',
+      text: 'Namaste Boss! 🙏 Ye aapka apna Virtual Office hai. Neeche koi bhi office kaam likho — team pehle aapas me baat karke plan pakka karegi, phir lead agent kaam karega aur baaki support karenge. Kaam ke baad QA har cheez check karega; galti milegi to agent aapas me baat karke khud fix kar dega — aur chaaho to apna error seedha likh do, team wajah khojkar fix bata degi! 🛠️ Final file aapki office library me save ho jayegi.',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -92,6 +95,7 @@ export default function AgentOffice() {
   const [celebrate, setCelebrate] = useState(0);
   const [demoMode, setDemoMode] = useState(false);
   const [checks, setChecks] = useState([]);
+  const [debugRound, setDebugRound] = useState(0);
 
   const runToken = useRef(0);
   const streamTimer = useRef(null);
@@ -217,6 +221,7 @@ export default function AgentOffice() {
     setSteps((prev) => prev.map((s) => ({ ...s, state: 'pending' })));
     setAgents(initialAgents());
     setChecks([]);
+    setDebugRound(0);
     addFeed('manager', 'Task roka gaya. 🛑 Koi naya task do, team phir ready hai!');
   };
 
@@ -283,6 +288,7 @@ export default function AgentOffice() {
     setSavedDocId(null);
     setCopied(false);
     setChecks([]);
+    setDebugRound(0);
     setWhiteboard(task.length > 46 ? `${task.slice(0, 46)}…` : task);
     setSteps(plan.map((s) => ({ ...s, state: 'pending' })));
     setActiveStep(0);
@@ -335,44 +341,75 @@ export default function AgentOffice() {
           await wait(900, token);
           setAgent('qa', { status: 'review', bubble: 'Check kar raha hoon…' });
 
-          const validation = validateWork({ output: result.text, classification: cls, workspace: checkedWorkspace, task });
-          setChecks(validation.checks);
+          // Multi-round debug: QA check → team baat (3-tarfa) → fix → dobara check.
+          // Errors baaki rahein to dusra/teesra round khud chalega.
+          const firstCheck = validateWork({ output: result.text, classification: cls, workspace: checkedWorkspace, task });
+          setChecks(firstCheck.checks);
+          let remainingIssues = firstCheck.issues;
+          let currentText = result.text;
+          let attempts = 0;
+          let lastPassLine = null;
+          const cumulativeFixed = [];
+          const fixedSeen = new Set();
 
-          if (validation.issues.length) {
-            const owners = [...new Set(validation.issues.map((x) => x.ownerId))];
+          while (remainingIssues.length && attempts < 3) {
+            attempts += 1;
+            setDebugRound(attempts);
+            const owners = [...new Set(remainingIssues.map((x) => x.ownerId))];
             owners.forEach((id) => setAgent(id, { status: 'error', bubble: '🐛 Error! Fix karna hoga…' }));
-            setAgent('qa', { status: 'error', bubble: `🐛 ${validation.issues.length} error mila!` });
-            addFeed('qa', `⚠️ Ruko! Check me ${validation.issues.length} error mile hain. Main abhi unke owners ko bulata hoon — team aapas me baat karke fix karegi.`, 'manager');
+            setAgent('qa', { status: 'error', bubble: `🐛 Round ${attempts}: ${remainingIssues.length} error` });
+            addFeed('qa', attempts > 1
+              ? `🔁 Round ${attempts} shuru — pichhle round ke baad bhi ${remainingIssues.length} error baaki hai. Team phir aapas me baat karke fix karegi.`
+              : `⚠️ Ruko! Check me ${remainingIssues.length} error mile hain. Main unke owners ko bulata hoon — team aapas me baat karke fix karegi.`, 'manager');
 
-            const errDialogue = buildErrorDialogue(validation.issues);
+            const errDialogue = buildErrorDialogue(remainingIssues, attempts);
             await playDialogue(errDialogue.slice(0, -1), token);
 
             owners.forEach((id) => setAgent(id, { status: 'fixing', bubble: '🛠️ Fix laga raha hoon…' }));
-            addFeed('manager', 'Fix lag raha hai… 🛠️ Galat hissa sudhaara ja raha hai.', null);
-            await wait(1100, token);
+            addFeed('manager', `🛠️ Round ${attempts}: fix lag raha hai…`, null);
+            await wait(1000, token);
 
             const fixed = fixWork({
-              output: result.text, classification: cls, workspace: checkedWorkspace, task, issues: validation.issues,
+              output: currentText, classification: cls, workspace: checkedWorkspace, task, issues: remainingIssues,
             });
             checkedWorkspace = fixed.workspace || checkedWorkspace;
             if (fixed.workspace) updateWorkspace(fixed.workspace);
-            errorsFixed = fixed.appliedIssues;
+            fixed.appliedIssues.forEach((issue) => {
+              const key = `${issue.code}|${issue.title}`;
+              if (!fixedSeen.has(key)) { fixedSeen.add(key); cumulativeFixed.push(issue); }
+            });
+            currentText = fixed.text;
+            owners.forEach((id) => setAgent(id, { status: 'done', bubble: '🛠️ Fix ho gaya!' }));
+
+            const recheck = validateWork({ output: currentText, classification: cls, workspace: checkedWorkspace, task });
+            setChecks(recheck.checks);
+            remainingIssues = recheck.issues;
+            lastPassLine = errDialogue[errDialogue.length - 1];
+            if (remainingIssues.length) {
+              addFeed('manager', `🔁 Round ${attempts} ke baad bhi ${remainingIssues.length} error baaki hai — team ek aur round baatcheet karke fix karegi…`, 'qa');
+              await wait(800, token);
+            }
+          }
+
+          if (attempts > 0) {
+            errorsFixed = cumulativeFixed;
             result = {
               ...result,
-              text: withFixAppendix(fixed.text, errorsFixed),
+              text: withFixAppendix(currentText, errorsFixed),
             };
             setFullOutput(result.text);
             setResultMeta({ ...result, task, demo: useDemo, errorsFixed: errorsFixed.length });
-
-            owners.forEach((id) => setAgent(id, { status: 'done', bubble: '🛠️ Fix ho gaya!' }));
-
-            const recheck = validateWork({ output: result.text, classification: cls, workspace: checkedWorkspace, task });
-            setChecks(recheck.checks);
-            const lastLine = errDialogue[errDialogue.length - 1];
-            setAgent('qa', { status: 'review', bubble: 'Dobara check kar raha hoon…' });
-            addFeed(lastLine.fromId, lastLine.text, lastLine.toId);
-            await wait(1100, token);
-            setAgent('qa', { status: 'done', bubble: 'Sab pass ✅' });
+            const finalCheck = validateWork({ output: result.text, classification: cls, workspace: checkedWorkspace, task });
+            setChecks(finalCheck.checks);
+            if (!finalCheck.issues.length && lastPassLine) {
+              setAgent('qa', { status: 'review', bubble: 'Dobara check kar raha hoon…' });
+              addFeed(lastPassLine.fromId, lastPassLine.text, lastPassLine.toId);
+              await wait(1000, token);
+              setAgent('qa', { status: 'done', bubble: 'Sab pass ✅' });
+            } else {
+              setAgent('qa', { status: 'error', bubble: '⚠️ Manual dhyaan chahiye' });
+              addFeed('qa', `⚠️ ${finalCheck.issues.length} error ${attempts} rounds ke baad bhi baaki hai — maine report me saaf likh diya hai, isme manual dhyaan chahiye hoga. Jhoota pass nahi bolunga.`, 'manager');
+            }
           } else {
             setAgent('qa', { status: 'done', bubble: 'Koi error nahi! ✅' });
             addFeed('qa', 'Maine saari checks ki — koi error nahi mila! ✅ Kaam bilkul sahi aur poora hai.');
@@ -381,6 +418,15 @@ export default function AgentOffice() {
         } else {
           setAgent(step.agentId, { status: 'working', bubble: step.title });
           addFeed(step.agentId, `Main lead hoon, asal kaam shuru karta hoon: ${step.title}. ${supNames} mere saath hain.`);
+          if (useDemo && demoInjected.length) {
+            await wait(700, token);
+            await playDialogue([
+              { fromId: step.agentId, toId: 'qa', text: `⚠️ Kaam ke beech dikkat aayi: ${demoInjected[0].title}. Tum dekhoge?` },
+              { fromId: 'qa', toId: step.agentId, text: 'Bilkul — tum kaam aage badhao. Submit hote hi main QA me pakka check karke fix karwaunga.' },
+            ], token);
+            setAgent(step.agentId, { status: 'working', bubble: step.title });
+            addFeed('manager', 'Team ne kaam ke beech hi dikkat pakad li — QA se huddle ho gaya, aage QA me fix pakka hoga. 💪', null);
+          }
         }
 
         await wait(extraWait, token);
@@ -437,6 +483,7 @@ export default function AgentOffice() {
     });
     setSavedDocId(doc.id);
     setChecks([]);
+    setDebugRound(0);
     setWhiteboard(doc.title.length > 46 ? `${doc.title.slice(0, 46)}…` : doc.title);
     setSteps(buildPlan(doc.title, classifyTask(doc.title)).map((s) => ({ ...s, state: 'done' })));
     addFeed('manager', `Library se file khol di: "${doc.title}" — neeche dekho. Dobara chalana ho to "Team Ko Kaam Do" dabao.`);
@@ -506,7 +553,7 @@ export default function AgentOffice() {
           <textarea
             id="office-task"
             className="input min-h-[72px] resize-y"
-            placeholder="Koi bhi kaam likho… jaise: Client ko email likho · Budget report banao (budget 80000, kharcha 52300) · Presentation banao · Poster design karo · Code banao"
+            placeholder="Koi bhi kaam likho… jaise: Client ko email likho · Budget report banao (budget 80000, kharcha 52300) · Presentation banao · Poster design karo · Code banao · Ya koi error likho: website me button nahi chal raha"
             value={taskInput}
             onChange={(e) => setTaskInput(e.target.value)}
             onKeyDown={(e) => {
@@ -528,7 +575,7 @@ export default function AgentOffice() {
                 ▶️ Team Ko Kaam Do
               </Btn>
             )}
-            <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setSavedDocId(null); }}>
+            <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setDebugRound(0); setSavedDocId(null); }}>
               🧹 Saaf Karo
             </Btn>
             <span className="ml-auto hidden text-xs text-slate-400 sm:self-center">Ctrl + Enter = task chalao</span>
@@ -543,7 +590,7 @@ export default function AgentOffice() {
             />
             <span className="text-sm text-slate-700">
               <b>🐛 Galti Wala Demo Test</b> — ON karoge to is kaam ki copy me jaan-bujh kar galtiyan daali jayengi.
-              Phir dekho: QA galti pakdega, agent se aapas me baat karega, agent fix karega aur dobara check hoga.
+              Phir dekho: kaam ke beech lead QA ko huddle me bulayega, QA galti pakdega, agent madadgar se salah lekar fix karega, aur zarurat padi to dusra round bhi chalega — phir dobara check hoga.
               <span className="text-slate-400"> (Library me sirf saaf final file save hogi — galti wali copy kahi save nahi hoti.)</span>
             </span>
           </label>
@@ -783,6 +830,11 @@ export default function AgentOffice() {
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${checks.some((c) => c.status === 'fail') ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-700'}`}>
                     {checks.filter((c) => c.status === 'pass').length}/{checks.length} pass
                   </span>
+                  {debugRound > 0 && (
+                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                      🔁 Round {debugRound} me fix{checks.some((c) => c.status === 'fail') ? ' chal raha hai…' : ' ho gaya'}
+                    </span>
+                  )}
                 </h3>
                 <ul className="space-y-1.5">
                   {checks.map((c) => (

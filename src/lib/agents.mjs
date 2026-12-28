@@ -104,6 +104,14 @@ export function besideLead(leadId, slot = 0) {
 
 const RULES = [
   {
+    // User apna error/problem likhkar de sakta hai — team aapas me baat
+    // karke wajah khojegi aur fix batayegi. Lead neeche debugRouting se
+    // error ke hisse (code/email/design/data...) ke hisaab se banta hai.
+    category: 'debug', label: 'Error Solve / Debugging', leadId: 'qa', supporterIds: ['researcher', 'ops'],
+    keys: ['error', 'galti hai', 'galtiyan', 'problem hai', 'dikkatt', 'dikkat hai', 'solve karo', 'fix karo', 'problem solve', 'solution batao', 'nahi ho raha', 'nahi chal raha', 'nahi chal rahi', 'issue hai', 'broken hai', 'kharaab ho gaya'],
+    leadTitle: 'Error ki wajah khoji aur fix bataya',
+  },
+  {
     category: 'email', label: 'Email / Message', leadId: 'writer', supporterIds: ['researcher', 'designer'],
     keys: ['email', 'e-mail', 'mail likho', 'mail bhejo', 'whatsapp', 'message likho', 'inbox'],
     leadTitle: 'Email ka draft taiyaar kiya',
@@ -150,6 +158,30 @@ const RULES = [
   },
 ];
 
+/** Error kis hisse ka hai — usi hisaab se debug lead chunta hai. */
+export function debugContext(task) {
+  const t = String(task || '').toLowerCase();
+  if (/(code|website|web site|app\b|bug|button|click|python|html|javascript|software|program|script|login|software)/.test(t)) return 'code';
+  if (/(email|mail|letter|document|message|application|whatsapp)/.test(t)) return 'document';
+  if (/(poster|design|presentation|slide|banner|photo|image|thumbnail)/.test(t)) return 'design';
+  if (/(excel|sheet|budget|kharcha|data|number|formula|chart|hisaab)/.test(t)) return 'data';
+  if (/(meeting|schedule|file|plan|calendar)/.test(t)) return 'ops';
+  return 'general';
+}
+
+function debugRouting(task) {
+  const ctx = debugContext(task);
+  const routes = {
+    code: { leadId: 'coder', supporterIds: ['researcher', 'designer'] },
+    document: { leadId: 'writer', supporterIds: ['researcher', 'designer'] },
+    design: { leadId: 'designer', supporterIds: ['writer', 'researcher'] },
+    data: { leadId: 'data', supporterIds: ['researcher', 'writer'] },
+    ops: { leadId: 'ops', supporterIds: ['data', 'writer'] },
+    general: { leadId: 'qa', supporterIds: ['researcher', 'ops'] },
+  };
+  return { ctx, ...routes[ctx] };
+}
+
 export function classifyTask(text) {
   const t = ` ${(text || '').toLowerCase()} `;
   // Score every rule by how many keywords appear, so the most specific
@@ -164,8 +196,17 @@ export function classifyTask(text) {
     }
   }
   if (best) {
-    // supporter must never be the manager-as-supporter in a confusing way:
-    // planning uses manager as a supporter — fine, he is free after planning.
+    if (best.category === 'debug') {
+      const route = debugRouting(text);
+      return {
+        category: 'debug',
+        label: 'Error Solve / Debugging',
+        leadId: route.leadId,
+        supporterIds: route.supporterIds,
+        context: route.ctx,
+        reason: `${AGENT_MAP[route.leadId].name} is error ke specialist hain — team aapas me baat karke wajah khojegi aur fix karegi.`,
+      };
+    }
     return {
       category: best.category,
       label: best.label,
@@ -250,6 +291,13 @@ export function buildDialogue(task, classification) {
   };
 
   const T = {
+    debug: [
+      L('lead', 'sup1', `Problem ye hai: "${extractTopic(task)}" — pehle wajah khojo, ilaaj baad me.`),
+      L('sup1', 'lead', 'Maine 2-3 sambhavit wajahen nikali hain. Sabse pakki wajah pehle fix karte hain.'),
+      L('lead', 'sup2', 'Tum apna hissa ek baar check karo — kahin koi purani galti to nahi atki hui?'),
+      L('sup2', 'lead', 'Maine check kiya — meri taraf se wajah saaf dikh rahi hai, wahi fix wala kadam chalo.'),
+      L('lead', 'manager', 'Wajah mil gayi aur fix ready hai — maine report me step-by-step likh diya hai.'),
+    ],
     email: [
       L('manager', 'lead', 'Email ka subject saaf aur chhota rakho — padhne wala pehli line me samajh jaye kaam kya hai.'),
       L('lead', 'sup1', 'Meera, tone kaisa rakhoon — formal ya friendly?'),
@@ -688,6 +736,88 @@ Office: ${officeNameOf(office)} | Date: ${todayStr()}
 ${footer(task, 'Aarav Boss (lead) + Meera Research + Kabir Writer (support)', office)}`;
 }
 
+function debugOutput(task, cls, office) {
+  const topic = extractTopic(task);
+  const ctx = cls.context || debugContext(task);
+  const lead = AGENT_MAP[cls.leadId] || AGENT_MAP.qa;
+  const supNames = (cls.supporterIds || []).map((id) => AGENT_MAP[id]?.name).filter(Boolean).join(' + ');
+
+  const causes = {
+    code: [
+      'Code me koi chhota sa bracket ya spelling (syntax) galat hoga — ek galat akshar poora code rok deta hai.',
+      'HTML me jiska naam (id) diya hai, JS me wahi naam dhoondha hi nahi ja raha hoga — isiliye click kaam nahi karta.',
+      'Purana code browser me cache ho gaya hoga — nayi file purani se takra rahi hai.',
+    ],
+    document: [
+      'Email/letter bhejne se pehle naam aur subject dobara check nahi hua hoga.',
+      'Tone ya alfaaz aise reh gaye honge jo padhne wale ko galat lagein.',
+      'Zaroori jaankari (date, jagah, sampark) adhoori reh gayi hogi.',
+    ],
+    design: [
+      'Text ka size jagah se bada hoga — isiliye design me kata hua dikh raha hai.',
+      'Kinare (margin) kam rakhe honge, jis se text chipak gaya hoga.',
+      'Rangon ka farak (contrast) kam hoga — padhne me mushkil ho rahi hogi.',
+    ],
+    data: [
+      'Formula me cell ka reference galat hoga — jaise jod me koi cell chhoot gaya.',
+      'Number ko text samajh liya hoga — isiliye hisaab ajeeb aa raha hai (yehi #VALUE wali galti hai).',
+      'Kisi khaali cell se bhaag (division) ho raha hoga.',
+    ],
+    ops: [
+      'Kaam ki zimmedari ya samay saaf tay nahi hua hoga.',
+      'Purani file ya purana schedule istemal ho raha hoga.',
+      'Do log ek hi kaam par lage honge aur teesra kaam reh gaya hoga.',
+    ],
+    general: [
+      'Kaam ke step saaf nahi hain — ek step chhoot gaya hoga.',
+      'Input (jaankari) adhoori ya purani hogi, isiliye parinaam galat aa raha hai.',
+      'Do jagah ek saath badlav hua hoga aur dono takra gaye honge.',
+    ],
+  }[ctx] || [];
+
+  const firstStep = {
+    code: 'Pehle code ko line-dar-line padho aur brackets ka milaap check karo. Phir browser me button ke naam (id) aur JS me dhoondhe gaye naam ka milaap karo.',
+    document: 'Pehle galat bhejey hue hisse ko pehchano — kya nuksaan hua, kitna sudhaara ja sakta hai. Phir sahi naam, subject aur tone ke saath dobara bhejo.',
+    design: 'Pehle text ko thoda chhota karo ya canvas bada karo, phir kinaron par saans (margin) chhodo.',
+    data: 'Pehle galti wale cell par click karke formula dekho — kaunsa cell galat jud raha hai wahi dikhega. Number ko number bana do, text nahi.',
+    ops: 'Pehle zimmedari aur samay ki list saaf likho, purani file hata kar nayi schedule hi istemal karo.',
+    general: 'Pehle problem ko ek line me likho — asal dikkat kahan hai, wahi saaf hoga to aadha hal mil jata hai.',
+  }[ctx] || 'Pehle problem ko ek line me likho — asal dikkat saaf hoga to aadha hal wahi mil jata hai.';
+
+  return `# Error Solve Report — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+## Problem Kya Hai
+Aapne bataya: "${task}"
+Team ne iska matlab samjha — "${topic}" me dikkat aa rahi hai. Ghabraane ki koi baat nahi, team ne aapas me baat karke wajah khoji hai aur neeche fix diya hai.
+
+## Team Ki Baatcheet (Summary)
+• ${lead.name} (lead) ne problem uthaya aur sab ko bulaya.
+• ${supNames || 'Team'} ne apne-apne hisse ki wajahen check kiin.
+• Teeno ne milkar sabse pakki wajah chuni — wajah ek hi pakdi gayi, baaki shakk khatm ho gaye.
+
+## Sambhavit Wajahen (Root Causes)
+${causes.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+
+## Step-by-Step Fix
+1. ${firstStep}
+2. Ek-ek kadam badlo aur har kadam ke baad dobara dekho — poora badlav ek saath mat karo, wajah pakdi nahi jayegi.
+3. Jo kadam kaam kare, usi ko rakho; jo kaam na kare use hata kar agla kadam try karo.
+4. Aakhir me poora kaam shuru se aakhir tak ek baar chala kar dekho.
+
+## Dobara Check (Verification)
+• Problem wala kaam ab bina ruke chalta hai ya nahi — khud karke dekho.
+• Ek baar saaf mann se dekho, kahin wahi galti dusri jagah to nahi bachi.
+• Agar dobara aaye to wahi error ka text note karke team ko bhej do — dusra round tezi se hoga.
+
+## Bachav (Aage Se Galti Na Ho)
+• Kaam submit karne se pehle Inspector QA wali list se check karo.
+• Chhota badlav ek baar me karo, phir test karo.
+• Zaroori files ka ek copy (backup) hamesha rakho.
+
+${footer(task, lead.name + ' (debug lead) + ' + (supNames || 'Team') + ' (support)', office)}`;
+}
+
 /**
  * Generate the final deliverable for a task.
  * `office` is the virtual-office workspace ({ officeName, documents }) —
@@ -710,6 +840,7 @@ export function generateOutput(task, classification, office) {
     case 'design': result = { title: `Design — ${extractTopic(task)}`, text: designOutput(task, ctx) }; break;
     case 'code': result = { title: `Code Plan — ${extractTopic(task)}`, text: codeOutput(task, ctx) }; break;
     case 'research': result = { title: `Research — ${extractTopic(task)}`, text: researchOutput(task, ctx) }; break;
+    case 'debug': result = { title: `Error Solve — ${extractTopic(task)}`, text: debugOutput(task, cls, ctx) }; break;
     default: result = { title: `Report — ${extractTopic(task)}`, text: generalOutput(task, ctx) };
   }
   return { ...result, category: cls.category, label: cls.label };
@@ -725,7 +856,7 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value ?? {}));
 }
 
-const PLACEHOLDER_RE = /\bTODO\b|Lorem ipsum|\[[^\]\n]{2,60}\]/gi;
+const PLACEHOLDER_RE = /\bTODO\b|\bXXX\b|Lorem ipsum|\[[^\]\n]{2,60}\]/gi;
 
 function placeholderCount(text) {
   return (String(text || '').match(PLACEHOLDER_RE) || []).length;
@@ -804,7 +935,7 @@ export function validateWork({ output, classification, workspace, task } = {}) {
       'Report me asal code missing hai', 'Starter code jod diya');
   }
 
-  const SECTION_CATS = ['report', 'data', 'research', 'planning', 'document', 'design', 'presentation', 'general'];
+  const SECTION_CATS = ['report', 'data', 'research', 'planning', 'document', 'design', 'presentation', 'general', 'debug'];
   if (cls && SECTION_CATS.includes(cls.category)) {
     const n = sectionCount(text);
     addCheck('output-sections', 'Kaam hisson (sections) me saaf banta hai',
@@ -835,7 +966,7 @@ export function validateWork({ output, classification, workspace, task } = {}) {
 function fillPlaceholders(text, office) {
   return String(text)
     .split('\n')
-    .filter((line) => !/TODO|Lorem ipsum/i.test(line))
+    .filter((line) => !/TODO|Lorem ipsum|\bXXX\b/i.test(line))
     .join('\n')
     .replace(/\[[^\]\n]{2,60}\]/g, (m) => {
       if (/date|tareekh|din/i.test(m)) return todayStr();
@@ -964,8 +1095,16 @@ export function injectDemoErrors(text, classification, task) {
   return { text: dirty, injected };
 }
 
-/** QA + owner exchange lines for the errors found (last line = all-pass). */
-export function buildErrorDialogue(issues) {
+/** QA + owner exchange lines for the errors found (last line = all-pass).
+ * Teesri awaaz bhi shamil hai: owner apne madadgar agent se poochta hai,
+ * madadgar salah deta hai, phir owner fix lagata hai — asli team baatcheet.
+ * `round` > 1 par lines dusre debug round ke hisaab se badalti hain. */
+export function buildErrorDialogue(issues, round = 1) {
+  const HELPER = {
+    writer: 'researcher', coder: 'researcher', designer: 'writer',
+    data: 'researcher', ops: 'data', qa: 'ops', researcher: 'data', manager: 'researcher',
+  };
+  const lowerFirst = (s) => `${String(s).charAt(0).toLowerCase()}${String(s).slice(1)}`;
   const list = issues || [];
   if (!list.length) return [];
   const groups = [];
@@ -980,18 +1119,33 @@ export function buildErrorDialogue(issues) {
     const group = byOwner.get(ownerId);
     const titles = group.map((i) => i.title).join('; ');
     const fixes = group.map((i) => i.fixLabel).join(', ');
+    const helperId = HELPER[ownerId] && HELPER[ownerId] !== ownerId ? HELPER[ownerId] : 'researcher';
     lines.push({
       fromId: 'qa', toId: ownerId,
-      text: `⚠️ Ruko! ${group.length > 1 ? `${group.length} errors mile` : 'Error mila'} — ${titles}`,
+      text: round > 1
+        ? `🔁 Round ${round} — pehli fix kaafi nahi thi. Abhi baki hai: ${titles}`
+        : `⚠️ Ruko! ${group.length > 1 ? `${group.length} errors mile` : 'Error mila'} — ${titles}`,
+    });
+    lines.push({
+      fromId: ownerId, toId: helperId,
+      text: `Dekh lo ek baar — "${group[0].title}". Tumhari salah chahiye, akele atak gaya hoon isme.`,
+    });
+    lines.push({
+      fromId: helperId, toId: ownerId,
+      text: round > 1
+        ? `Deep check kiya maine — asal wajah yahi hai. ${lowerFirst(fixes)} ispe dhyaan do, purani wajah chhod do.`
+        : `Meri salah hai — ${lowerFirst(fixes)}. Isi se kaam hoga, maine pehle bhi aisa dekha hai.`,
     });
     lines.push({
       fromId: ownerId, toId: 'qa',
-      text: `🙏 Samajh gaya! Main abhi fix karta hoon — ${fixes.charAt(0).toLowerCase()}${fixes.slice(1)}`,
+      text: `🙏 Samajh gaya! Main abhi fix karta hoon — ${lowerFirst(fixes)}`,
     });
   });
   lines.push({
     fromId: 'qa', toId: 'manager',
-    text: '🛠️ Saare errors fix ho gaye! Maine dobara poora check kiya — sab checks pass ✅',
+    text: round > 1
+      ? `🛠️ Round ${round} me saare errors fix ho gaye! Maine dobara poora check kiya — sab checks pass ✅`
+      : '🛠️ Saare errors fix ho gaye! Maine dobara poora check kiya — sab checks pass ✅',
   });
   return lines;
 }

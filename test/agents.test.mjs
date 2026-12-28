@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AGENTS, AGENT_MAP, classifyTask, buildPlan, generateOutput, extractTopic, besideLead,
   buildDialogue, validateWork, fixWork, injectDemoErrors, buildErrorDialogue, withFixAppendix,
+  debugContext,
 } from '../src/lib/agents.mjs';
 
 const office = { officeName: 'Mera Virtual Office', documents: [] };
@@ -261,4 +262,81 @@ test('supporters stand beside the lead desk, inside the floor', () => {
   const p2 = besideLead('data', 1);
   assert.notDeepEqual(p1, p2);
   for (const p of [p1, p2]) assert.ok(p.x >= 6 && p.x <= 94 && p.y <= 94);
+});
+
+// -------------------------------------------------- error likho, team solve karegi
+
+test('user ka likha error sahi specialist ko debug lead banata hai', () => {
+  const a = classifyTask('Website me button click nahi ho raha, error solve karo');
+  assert.equal(a.category, 'debug');
+  assert.equal(a.leadId, 'coder');
+
+  const b = classifyTask('Excel me #VALUE error aa raha hai, fix batao');
+  assert.equal(b.category, 'debug');
+  assert.equal(b.leadId, 'data');
+
+  const c = classifyTask('Poster me text kat raha hai, design error fix karo');
+  assert.equal(c.category, 'debug');
+  assert.equal(c.leadId, 'designer');
+
+  const d = classifyTask('Gaati ho gayi, email galat bande ko bhej diya — solve karo');
+  assert.equal(d.category, 'debug');
+  assert.equal(d.leadId, 'writer');
+
+  const e = classifyTask('Printer nahi chal raha, problem solve karo');
+  assert.equal(e.category, 'debug');
+  assert.equal(e.leadId, 'qa');
+  assert.equal(debugContext('website button click error'), 'code');
+});
+
+test('debug report me wajah, step-by-step fix aur bachav hota hai aur QA pass karta hai', () => {
+  const task = 'Website me button click nahi ho raha, error solve karo';
+  const out = generateOutput(task, null, office);
+  assert.equal(out.category, 'debug');
+  assert.match(out.text, /Sambhavit Wajahen/);
+  assert.match(out.text, /Step-by-Step Fix/);
+  assert.match(out.text, /Bachav/);
+  const { issues } = validateWork({ output: out.text, classification: classifyTask(task), workspace: office });
+  assert.equal(issues.length, 0, JSON.stringify(issues));
+});
+
+test('debug dialogue me agents aapas me wajah khojte hain, koi khud se nahi bolta', () => {
+  const task = 'Website me button click nahi ho raha, error solve karo';
+  const cls = classifyTask(task);
+  const lines = buildDialogue(task, cls);
+  assert.ok(lines.length >= 4);
+  assert.equal(lines[0].fromId, 'coder');
+  assert.ok(lines.some((l) => l.fromId === 'researcher'));
+  for (const l of lines) assert.notEqual(l.fromId, l.toId);
+});
+
+test('error dialogue 3-tarfa hai: QA alert, owner madadgar se poochta hai, madadgar salah deta hai', () => {
+  const issues = [
+    { code: 'email-missing-subject', ownerId: 'writer', title: 'Email me Subject missing hai', fixLabel: 'Upar saaf Subject jod diya' },
+  ];
+  const lines = buildErrorDialogue(issues);
+  assert.equal(lines[0].fromId, 'qa');
+  assert.equal(lines[0].toId, 'writer');
+  assert.ok(lines.some((l) => l.fromId === 'writer' && l.toId === 'researcher'), 'owner madadgar se poochta hai');
+  assert.ok(lines.some((l) => l.fromId === 'researcher' && l.toId === 'writer'), 'madadgar salah deta hai');
+  assert.ok(lines.some((l) => l.fromId === 'writer' && l.toId === 'qa'), 'owner QA ko fix pakka karta hai');
+});
+
+test('round 2 dialogue pehle round se alag escalation wala hota hai', () => {
+  const issues = [
+    { code: 'output-placeholders', ownerId: 'data', title: 'TODO bacha hai', fixLabel: 'TODO bhar diya' },
+  ];
+  const lines = buildErrorDialogue(issues, 2);
+  assert.match(lines[0].text, /Round 2/);
+  assert.match(lines.at(-1).text, /Round 2/);
+  assert.match(lines.at(-1).text, /pass/);
+});
+
+test('XXX jaisi khaali jagah bhi pakdi aur fix hoti hai', () => {
+  const task = 'Monthly report banao';
+  const dirty = '# Report\n\nXXX yahan baaki hai\n\n' + 'Poora vistaar wala text hai yahan. '.repeat(8);
+  const { issues } = validateWork({ output: dirty, classification: classifyTask(task) });
+  assert.ok(issues.some((i) => i.code === 'output-placeholders'));
+  const fixed = fixWork({ output: dirty, classification: classifyTask(task), task, issues });
+  assert.equal(fixed.remainingIssues.length, 0, JSON.stringify(fixed.remainingIssues));
 });
