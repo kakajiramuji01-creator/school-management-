@@ -4,6 +4,34 @@ Full school management app — **works in the browser (web) and as an offline de
 
 Modules: Dashboard · Students · Teachers · Timetable (with double-booking protection) · Attendance · Fees · Exams & Results · Leaves · Settings with backup/restore.
 
+## 🏢 Mera Virtual Office (`/office` — standalone, no login)
+
+Your own personal virtual office — completely separate from the school system. Open it from the
+login screen ("🏢 Mera Virtual Office Kholo") or the sidebar link; it does not need a school login
+and uses none of the school data. Type **any office task** (Hindi/English mixed) and watch the team
+work live on the animated office floor:
+
+- **Aarav Boss (Manager)** reads the task, assigns a lead + supporters, and the team **talks among
+  themselves** at the meeting table (agent-to-agent dialogue) to confirm who does what.
+- **Lead agent** does the main work at their desk, supporters walk over to help: Kabir Writer for
+  emails/documents, Tara Data for reports and budget/excel maths (numbers in your task are parsed
+  and calculated), Dev Coder for code, Sana Design for posters/social posts/presentations, Meera
+  Research for research, Rohit Coordinator for plans, meetings and files.
+- **Inspector QA** then checks the deliverable and your office files. If it finds an error (missing
+  email Subject, leftover TODO/placeholders, broken code brackets, missing slides/sections, duplicate
+  or empty library files), QA alerts the owning agent, they discuss and **fix it**, and QA re-checks
+  until everything passes. The fix conversation is three-way (QA alerts the owner, the owner asks a
+  helper agent, the helper suggests the fix), the lead can call a mid-work huddle with QA when trouble
+  appears during the work itself, and the whole check→discuss→fix→re-check loop runs for up to 3 rounds
+  (honestly reporting anything still unresolved instead of faking a pass). You can also just type your
+  own error (e.g. "website me button click nahi ho raha, error solve karo") — the team routes it to the
+  right specialist, discusses the likely causes, and delivers a step-by-step fix report. The 🐛 "demo error test" toggle injects errors into a *copy* of the work
+  so you can watch detect → discuss → fix → re-check live; only the clean final file is saved.
+- The final deliverable is streamed in, can be copied/downloaded, and is **auto-saved to your office
+  library** (`localStorage` key `virtual-office:v1`, renameable office name included). Everything
+  runs locally/offline — no API key or internet needed. Engine: `src/lib/agents.mjs`
+  (classify → dialogue → plan → generate → validate → fix), UI: `src/pages/AgentOffice.jsx`.
+
 ## Run live (web)
 
 ```bash

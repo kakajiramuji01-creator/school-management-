@@ -6,6 +6,7 @@ import { useDb } from '../lib/useDb.js';
 const NAV = {
   admin: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
+    { to: '/office', label: 'Virtual Office', icon: '🏢' },
     { to: '/students', label: 'Students', icon: '🎓' },
     { to: '/teachers', label: 'Teachers', icon: '👩‍🏫' },
     { to: '/timetable', label: 'Timetable', icon: '🗓️' },
@@ -17,6 +18,7 @@ const NAV = {
   ],
   teacher: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
+    { to: '/office', label: 'Virtual Office', icon: '🏢' },
     { to: '/timetable', label: 'My Timetable', icon: '🗓️' },
     { to: '/attendance', label: 'Attendance', icon: '✅' },
     { to: '/exams', label: 'Marks Entry', icon: '📝' },
@@ -24,6 +26,7 @@ const NAV = {
   ],
   student: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
+    { to: '/office', label: 'Virtual Office', icon: '🏢' },
     { to: '/timetable', label: 'My Timetable', icon: '🗓️' },
     { to: '/attendance', label: 'My Attendance', icon: '✅' },
     { to: '/fees', label: 'My Fees', icon: '💰' },

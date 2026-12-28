@@ -107,6 +107,16 @@ export default function Login() {
             </div>
           </div>
         </form>
+
+        <div className="mt-4 text-center">
+          <Link
+            to="/office"
+            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:bg-violet-500"
+          >
+            🏢 Mera Virtual Office Kholo →
+          </Link>
+          <p className="mt-1.5 text-xs text-slate-400">Bina login ke apna virtual office chalao — agents, files aur library ke saath</p>
+        </div>
       </div>
     </div>
   );
