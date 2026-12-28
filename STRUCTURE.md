@@ -33,6 +33,7 @@ school-management-/
 │       ├── Fees.jsx          # admin billing + student view
 │       ├── Exams.jsx         # exam list, marks entry, student results
 │       ├── Leaves.jsx        # apply / approve / withdraw
+│       ├── AgentOffice.jsx   # 🏢 live animated agent office: task → team works → report (route /office)
 │       └── Settings.jsx      # profile, backup export/import, reset, password
 └── dist/                     # production web build (gitignored)
 ```

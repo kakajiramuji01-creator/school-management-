@@ -12,6 +12,7 @@ import Fees from './pages/Fees.jsx';
 import Exams from './pages/Exams.jsx';
 import Leaves from './pages/Leaves.jsx';
 import Settings from './pages/Settings.jsx';
+import AgentOffice from './pages/AgentOffice.jsx';
 
 function RequireAuth({ children }) {
   const user = currentUser();
@@ -38,6 +39,7 @@ export default function App() {
         }
       >
         <Route index element={<Dashboard />} />
+        <Route path="office" element={<AgentOffice />} />
         <Route
           path="students"
           element={
