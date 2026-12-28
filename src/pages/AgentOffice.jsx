@@ -110,6 +110,21 @@ export default function AgentOffice() {
     if (streamTimer.current) clearInterval(streamTimer.current);
   }, []);
 
+  // Visuals turant dikhein: office pehli baar khulte hi demo task khud chal jata hai.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        if (sessionStorage.getItem('vo-autodemo') === '1') return;
+        sessionStorage.setItem('vo-autodemo', '1');
+      } catch { /* ignore */ }
+      setTaskInput('Client ko project update wala email likho');
+      document.getElementById('office-floor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      runTask('Client ko project update wala email likho');
+    }, 800);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const updateWorkspace = (next) => {
     workspaceRef.current = next;
     setWorkspace(next);
@@ -471,6 +486,13 @@ export default function AgentOffice() {
     }
   };
 
+  const playDemo = () => {
+    const demoTask = 'Client ko project update wala email likho';
+    setTaskInput(demoTask);
+    document.getElementById('office-floor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    runTask(demoTask);
+  };
+
   const loadDocument = (doc) => {
     if (running) return;
     runToken.current += 1;
@@ -575,6 +597,9 @@ export default function AgentOffice() {
                 ▶️ Team Ko Kaam Do
               </Btn>
             )}
+            <Btn variant="soft" onClick={playDemo} disabled={running} style={{ backgroundColor: '#7c3aed', color: '#fff' }} className="animate-pulse">
+              🎬 Live Demo Chalao — visuals dekho
+            </Btn>
             <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setDebugRound(0); setSavedDocId(null); }}>
               🧹 Saaf Karo
             </Btn>
@@ -622,6 +647,7 @@ export default function AgentOffice() {
             </div>
 
             <div
+              id="office-floor"
               className="relative h-[430px] select-none overflow-hidden rounded-2xl border border-amber-900/20 sm:h-[470px]"
               style={{
                 backgroundImage:
@@ -677,13 +703,11 @@ export default function AgentOffice() {
                   >
                     <div className={`mx-auto w-[58%] rounded-t-md bg-slate-800 px-1 py-1 shadow ${active ? 'ring-2 ring-emerald-300' : ''}`}>
                       <div className={`h-7 rounded-sm sm:h-8 ${active ? 'animate-pulse bg-emerald-300/90' : 'bg-slate-600/80'}`}>
-                        {active && (
-                          <div className="space-y-1 px-1.5 pt-1.5">
-                            <div className="h-1 w-4/5 rounded bg-slate-700/70" />
-                            <div className="h-1 w-3/5 rounded bg-slate-700/70" />
-                            <div className="h-1 w-2/3 rounded bg-slate-700/70" />
-                          </div>
-                        )}
+                        <div className={`space-y-1 px-1.5 pt-1.5 ${active ? '' : 'opacity-40'}`}>
+                          <div className="h-1 w-4/5 rounded bg-slate-700/70" />
+                          <div className="h-1 w-3/5 rounded bg-slate-700/70" />
+                          <div className="h-1 w-2/3 rounded bg-slate-700/70" />
+                        </div>
                       </div>
                     </div>
                     <div className="mx-auto h-1.5 w-[72%] bg-slate-700" />
@@ -716,7 +740,7 @@ export default function AgentOffice() {
                       </div>
                     )}
                     <div className={`relative mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-white text-[22px] shadow-lg ring-2 ${meta.ring} sm:h-12 sm:w-12 sm:text-2xl`}>
-                      <span className={meta.cls}>{a.avatar}</span>
+                      <span className={st.status === 'idle' ? 'anim-bob' : meta.cls}>{a.avatar}</span>
                       <span className={`absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white ${meta.dot} ${st.status !== 'idle' ? 'animate-pulse' : ''}`} />
                     </div>
                     <p className="mt-0.5 whitespace-nowrap text-center text-[9px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] sm:text-[10px]">
