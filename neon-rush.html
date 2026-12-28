@@ -54668,7 +54668,19 @@ const {Reflector} = NS_Reflector;
 
 const $=id=>document.getElementById(id), V=THREE.Vector3, TAU=Math.PI*2, clamp=THREE.MathUtils.clamp;
 const bootEl=$('boot');
-const showBootError=m=>{if(bootEl){bootEl.classList.add('err');bootEl.innerHTML='⚠ NEON RUSH failed to start<br><small>'+String(m).replace(/</g,'&lt;')+'</small>'}};
+const setBoot=html=>{if(bootEl)bootEl.innerHTML=html};
+const showBootError=m=>{if(bootEl){bootEl.classList.add('err');bootEl.innerHTML='⚠ NEON RUSH failed to start<br><small>'+String(m).split('<br>').map(s=>s.replace(/</g,'&lt;')).join('<br>')+'</small>'}};
+// WebGL capability check with a detailed report
+function webglCheck(){
+ try{
+  const c=document.createElement('canvas');let gl=null,ver='';
+  try{gl=c.getContext('webgl2');ver='WebGL 2.0';}catch(e){}
+  if(!gl){try{gl=c.getContext('webgl')||c.getContext('experimental-webgl');ver='WebGL 1.0';}catch(e){gl=null}}
+  if(!gl)return{ok:false};
+  const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+  return{ok:true,version:ver,vendor:dbg?gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL):'?',renderer:dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'?',maxTexture:gl.getParameter(gl.MAX_TEXTURE_SIZE)};
+ }catch(e){return{ok:false,error:e.message}}
+}
 window.addEventListener('error',e=>showBootError(e.message||'script error'));
 window.addEventListener('unhandledrejection',e=>showBootError((e.reason&&e.reason.message)||String(e.reason)));
 
@@ -54690,7 +54702,13 @@ const DRIVERS=[{n:'Arjun',perk:'NOS +25%',suit:0x1565ff,skin:0xc68a5e,nos:1.25},
 let drv=0,garage,hero,car=0,color='#e0103a',matte=false,cat=0,ph=0;
 
 // ---------- RENDERER ----------
-let ren;try{ren=new THREE.WebGLRenderer({antialias:true})}catch(e){showBootError('WebGL is not available in this browser.');throw e}ren.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
+let ren;const wg=webglCheck();
+if(!wg.ok){showBootError('This browser does not support WebGL.<br>NEON RUSH needs WebGL to run.<br>Use a modern browser (Chrome/Edge/Firefox) with hardware acceleration ON, or try another browser.');throw new Error('WebGL unavailable')}
+setBoot('✓ WebGL '+wg.version+' · '+(wg.renderer||'GPU')+'<br><small>starting…</small>');
+try{ren=new THREE.WebGLRenderer({antialias:true})}catch(e){showBootError('WebGL context creation failed.<br>Restart your browser or enable hardware acceleration in browser settings.');throw e}
+ren.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
+// context-loss handling so a GPU hiccup shows a clear message instead of a freeze
+ren.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();showBootError('Graphics context lost.<br>Restart the game (refresh the page).')},false);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(65,1,.5,900);
 const comp=new EffectComposer(ren);comp.addPass(new RenderPass(scene,cam));
 const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.7,.4,.85);comp.addPass(bloom);comp.addPass(new OutputPass());
