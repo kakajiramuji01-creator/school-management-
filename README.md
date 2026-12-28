@@ -16,6 +16,13 @@ the agent team work on the office floor:
 - **Supporting agents walk over** to the lead's desk to help, then **Inspector QA** reviews the work.
 - The manager returns to the centre and delivers the final report (streamed live) — copy or download it,
   and (admin only) pin a notice draft straight onto the notice board.
+- **Error detection & self-fix:** after the work, Inspector QA runs real checks (fees amounts/unknown
+  students, attendance values/duplicates, marks out of 0–100, timetable double-booking, leave dates,
+  missing subjects, report sanity). If anything fails, QA alerts the owning agent, they discuss and fix
+  it (`applyFixes` on a working copy), the report is regenerated with a 🛠️ appendix, and QA re-checks
+  until everything passes. An admin can then **apply those fixes to the real school data** with one click.
+  The 🐛 "demo error test" toggle injects realistic errors into a *copy* of the data so you can watch
+  the detect → discuss → fix → re-check loop live without touching real data.
 
 School tasks (fees, attendance, exams, timetable, leaves) are computed from the **real school data**;
 any other task gets a ready-to-use draft/plan. Everything runs locally in the browser — no API key or

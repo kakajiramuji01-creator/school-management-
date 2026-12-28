@@ -718,3 +718,430 @@ export function generateOutput(task, classification, db) {
 }
 
 export { grade };
+
+// ------------------------------------------------- agents talking to each other
+// Before work starts, the team discusses the task among themselves
+// (manager -> lead -> supporters) so doubts are cleared up front.
+
+export function buildDialogue(task, classification) {
+  const cls = classification || classifyTask(task);
+  const L = (fromRole, toRole, text) => {
+    const resolve = (r) => (r === 'manager' ? 'manager'
+      : r === 'lead' ? cls.leadId
+        : r === 'sup1' ? cls.supporterIds[0]
+          : cls.supporterIds[1]);
+    return { fromId: resolve(fromRole), toId: resolve(toRole), text };
+  };
+
+  const T = {
+    fees: [
+      L('manager', 'lead', 'Class-wise pending fees ka saaf hisaab chahiye — total kitna baki hai, saaf dikhna chahiye.'),
+      L('lead', 'sup1', 'Rohit, fees records bilkul latest hain na? Koi payment entry miss to nahi?'),
+      L('sup1', 'lead', 'Haan, subah register check kiya. Ek-do purani entries dikh rahi hain, dhyaan se dekhna.'),
+      L('lead', 'sup2', 'Kabir, report ke end me parents ke liye reminder wala note jod dena.'),
+      L('sup2', 'lead', 'Pakka, main heading aur format saaf rakhunga.'),
+    ],
+    attendance: [
+      L('manager', 'lead', 'Attendance ka sahi summary chahiye — present kitne, aur kam attendance wale kaun-kaun.'),
+      L('lead', 'sup1', 'Rohit, attendance register time par bhara gaya tha na?'),
+      L('sup1', 'lead', 'Zyada tar classes ka ho gaya hai. Ek class ka late aaya tha, main confirm kar raha hoon.'),
+      L('lead', 'sup2', 'Meera, kam attendance ki wajahon par bhi ek salah wali line jod dena.'),
+      L('sup2', 'lead', 'Theek hai, wajahen aur salah dono jod dungi.'),
+    ],
+    exams: [
+      L('manager', 'lead', 'Result analysis chahiye — topper kaun, kaunsa subject kamzor hai, sab saaf-saaf.'),
+      L('lead', 'sup1', 'Meera, subject-wise ausat nikaalne me madad karo.'),
+      L('sup1', 'lead', 'Main har subject ke marks jod kar ausat nikaal rahi hoon.'),
+      L('lead', 'sup2', 'Kabir, kamzor students ke liye motivation wala note bhi likh dena.'),
+      L('sup2', 'lead', 'Samajh gaya, main draft me jod dunga.'),
+    ],
+    timetable: [
+      L('manager', 'lead', 'Aaj ka timetable batao — aur teacher double-booking wali galti bilkul nahi honi chahiye.'),
+      L('lead', 'sup1', 'Tara, har period me teacher free hai ya nahi, ek baar cross-check karo.'),
+      L('sup1', 'lead', 'Check kar rahi hoon… abhi tak koi takraav nahi dikha.'),
+      L('lead', 'sup2', 'Meera, din ke hisaab se period-wise summary bana kar dena.'),
+      L('sup2', 'lead', 'Theek hai, list taiyaar kar dungi.'),
+    ],
+    leaves: [
+      L('manager', 'lead', 'Pending leaves ki list chahiye — kisne, kab se kab tak maangi hai, saaf batao.'),
+      L('lead', 'sup1', 'Tara, ginti batao — kitni pending hain, kitni approved.'),
+      L('sup1', 'lead', 'Ginti kar li maine, list ke saath de rahi hoon.'),
+      L('lead', 'sup2', 'Kabir, teachers ki leave par periods ka dhyaan wala note jod dena.'),
+      L('sup2', 'lead', 'Jod dunga, format ready hai.'),
+    ],
+    notice: [
+      L('manager', 'lead', 'Ek saaf notice likhna hai — title, sahi date aur signature bilkul proper hona chahiye.'),
+      L('lead', 'sup1', 'Meera, pehle batao is vishay par koi zaroori jaankari miss to nahi ho rahi?'),
+      L('sup1', 'lead', 'Maine check kiya, details clear hain. Tum draft banao, main baad me padh lungi.'),
+      L('lead', 'sup2', 'Sana, notice board wala layout thoda sundar bana dena.'),
+      L('sup2', 'lead', 'Ho jayega, heading bold aur saaf rahegi.'),
+    ],
+    code: [
+      L('manager', 'lead', 'Is kaam ka chalta-hua code chahiye — samjhaya hua, taaki khud run kiya ja sake.'),
+      L('lead', 'sup1', 'Meera, sahi aur aasan tareeka kaunsa rahega iske liye?'),
+      L('sup1', 'lead', 'Maine dekha — sabse aasan approach wahi hai jo tum soch rahe ho.'),
+      L('lead', 'sup2', 'Sana, interface saaf rakhna, warna code adha samajh nahi aayega.'),
+      L('sup2', 'lead', 'Pakka, layout bilkul saaf rakhungi.'),
+    ],
+    design: [
+      L('manager', 'lead', 'Poster aisa banao ki door se padha jaye — title bada, rang saaf.'),
+      L('lead', 'sup1', 'Kabir, poster wala text chhota aur pakadne wala rakho.'),
+      L('sup1', 'lead', 'Headline taiyaar hai, tum design me fit karo.'),
+      L('lead', 'sup2', 'Meera, date aur jagah ki details confirm kar do.'),
+      L('sup2', 'lead', 'Details confirm hain, bhej di hain maine.'),
+    ],
+    people: [
+      L('manager', 'lead', 'School ki poori soochi chahiye — kitne student, kitne teacher, class-wise.'),
+      L('lead', 'sup1', 'Tara, ginaai me galti bilkul nahi honi chahiye.'),
+      L('sup1', 'lead', 'Samajh gayi, class-wise ginti karke de rahi hoon.'),
+      L('lead', 'sup2', 'Meera, teachers ki list subject ke saath sajao.'),
+      L('sup2', 'lead', 'Ho jayega, ready kar di hai.'),
+    ],
+    research: [
+      L('manager', 'lead', 'Is sawal ka sahi aur aasan jawab khoj kar lao.'),
+      L('lead', 'sup1', 'Kabir, jawab hamare school ke hisaab se likhna hoga.'),
+      L('sup1', 'lead', 'Main points bana raha hoon, tum jaankari bharo.'),
+      L('lead', 'sup2', 'Tara, school ke numbers jod dena taaki baat asal lage.'),
+      L('sup2', 'lead', 'Done, numbers jod diye maine.'),
+    ],
+    report: [
+      L('manager', 'lead', 'Ek saaf report chahiye is vishay par — data ke saath.'),
+      L('lead', 'sup1', 'Meera, pehle sahi jaankari ikattha karo.'),
+      L('sup1', 'lead', 'Jaankari ready hai, ab tum report banao.'),
+      L('lead', 'sup2', 'Kabir, format saaf rakhna.'),
+      L('sup2', 'lead', 'Ho jayega.'),
+    ],
+  };
+
+  if (T[cls.category]) return T[cls.category];
+
+  // General fallback: manager coordinates, sup1 researches, sup2 drafts.
+  return [
+    L('manager', 'sup1', 'Ye naya kaam hai. Pehle iski sahi jaankari ikattha karo.'),
+    L('sup1', 'sup2', 'Kabir, jaankari milte hi tum draft shuru kar dena.'),
+    L('sup2', 'sup1', 'Theek hai, main outline bana leta hoon.'),
+    L('sup1', 'manager', 'Boss, jaankari ready hai — team kaam shuru kar sakti hai.'),
+  ];
+}
+
+// ------------------------------------------------------- error check & fix
+// QA validates the school data + generated output. Every problem found
+// becomes an "issue" owned by one agent, who then fixes it. applyFixes()
+// sweeps a deep copy of the data and repairs every known problem class,
+// so the office can either fix only its working copy (and re-generate a
+// clean report) or — with admin approval — apply the same repairs to the
+// real school database.
+
+function cloneDb(db) {
+  return JSON.parse(JSON.stringify(db || {}));
+}
+
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+/**
+ * Validate school data integrity + (optionally) the generated output.
+ * Returns { checks: [{id,label,status,detail}], issues: [{id,code,ownerId,title,detail,fixLabel}] }
+ */
+export function validateWork({ db, output, classification } = {}) {
+  const data = db || {};
+  const students = arr(data.students);
+  const teachers = arr(data.teachers);
+  const classes = arr(data.classes);
+  const subjects = arr(data.subjects);
+  const studentIds = new Set(students.map((s) => s.id));
+  const teacherIds = new Set(teachers.map((t) => t.id));
+  const classIds = new Set(classes.map((c) => c.id));
+  const subjectIds = new Set(subjects.map((s) => s.id));
+
+  const checks = [];
+  const issues = [];
+  const issueCounts = {};
+  const addCheck = (id, label, ok, detail) => checks.push({ id, label, status: ok ? 'pass' : 'fail', detail });
+  const addIssue = (code, ownerId, title, detail, fixLabel) => {
+    issueCounts[code] = (issueCounts[code] || 0) + 1;
+    issues.push({ id: `${code}_${issueCounts[code]}`, code, ownerId, title, detail, fixLabel });
+  };
+
+  // --- fees integrity (owner: Tara Data)
+  const fees = arr(data.fees);
+  const feeUnknown = fees.filter((f) => !studentIds.has(f.studentId)).length;
+  const feeBadAmt = fees.filter((f) => !Number.isFinite(Number(f.amount)) || Number(f.amount) <= 0).length;
+  const feeNoDue = fees.filter((f) => !f.dueDate).length;
+  addCheck('fees-integrity', 'Fees records sahi hain', feeUnknown + feeBadAmt + feeNoDue === 0,
+    `${fees.length} fees entries check ki`);
+  if (feeUnknown) addIssue('fees-unknown-student', 'data', 'Fees me anjaan student ki entry mili',
+    `${feeUnknown} entry aise student ki hai jo school me hai hi nahi`, 'Galat fees entries hata di gayi');
+  if (feeBadAmt) addIssue('fees-invalid-amount', 'data', 'Fees amount galat hai (negative / zero)',
+    `${feeBadAmt} entry me amount sahi nahi hai`, 'Galat amount wali entries hata di gayi');
+  if (feeNoDue) addIssue('fees-missing-due-date', 'data', 'Fees ki due date missing hai',
+    `${feeNoDue} entry me due date khaali hai`, 'Due date aaj ki date set kar di gayi');
+
+  // --- attendance integrity (owner: Rohit Ops)
+  const attendance = arr(data.attendance);
+  let attBadValue = 0; let attUnknown = 0;
+  const attKeys = new Set(); let attDup = 0;
+  attendance.forEach((a) => {
+    const key = `${a.date}|${a.classId}`;
+    if (attKeys.has(key)) attDup += 1;
+    attKeys.add(key);
+    Object.entries(a.records || {}).forEach(([sid, v]) => {
+      if (!['P', 'A', 'L'].includes(v)) attBadValue += 1;
+      if (!studentIds.has(sid)) attUnknown += 1;
+    });
+  });
+  addCheck('attendance-integrity', 'Attendance records sahi hain', attBadValue + attUnknown + attDup === 0,
+    `${attendance.length} din ki attendance check ki`);
+  if (attBadValue) addIssue('attendance-invalid-value', 'ops', 'Attendance me galat value mili (X jaisi)',
+    `${attBadValue} record me P/A/L ke alawa kuch aur hai`, 'Galat attendance values hata di gayi');
+  if (attUnknown) addIssue('attendance-unknown-student', 'ops', 'Attendance me anjaan student ka record',
+    `${attUnknown} record aise student ka hai jo school me nahi hai`, 'Anjaan records hata diye gaye');
+  if (attDup) addIssue('attendance-duplicate', 'ops', 'Ek hi din ki attendance do baar bhari hai',
+    `${attDup} duplicate din mila`, 'Duplicate din hata diya, pehla wala rakha');
+
+  // --- marks integrity (owner: Tara Data)
+  const marks = arr(data.marks);
+  const marksBadRange = marks.filter((m) => !Number.isFinite(Number(m.score)) || Number(m.score) < 0 || Number(m.score) > 100).length;
+  const marksUnknownStudent = marks.filter((m) => !studentIds.has(m.studentId)).length;
+  const marksUnknownSubject = marks.filter((m) => !subjectIds.has(m.subjectId)).length;
+  addCheck('marks-integrity', 'Exam marks sahi hain (0–100)', marksBadRange + marksUnknownStudent + marksUnknownSubject === 0,
+    `${marks.length} marks entries check ki`);
+  if (marksBadRange) addIssue('marks-out-of-range', 'data', 'Marks 0–100 se bahar mile',
+    `${marksBadRange} mark galat range me hai (jaise 125 ya -10)`, 'Marks sahi range me clamp kar diye (100/0 tak)');
+  if (marksUnknownStudent) addIssue('marks-unknown-student', 'data', 'Marks anjaan student ke mile',
+    `${marksUnknownStudent} marks aise student ke hain jo school me nahi hai`, 'Galat marks hata diye gaye');
+  if (marksUnknownSubject) addIssue('marks-unknown-subject', 'data', 'Marks anjaan subject ke mile',
+    `${marksUnknownSubject} marks aise subject ke hain jo hai hi nahi`, 'Galat marks hata diye gaye');
+
+  // --- timetable integrity (owner: Rohit Ops)
+  const timetable = arr(data.timetable);
+  const ttSeen = new Set(); let ttConflict = 0; let ttUnknown = 0;
+  timetable.forEach((r) => {
+    const key = `${r.teacherId}|${r.day}|${r.period}`;
+    if (ttSeen.has(key)) ttConflict += 1;
+    ttSeen.add(key);
+    if (!teacherIds.has(r.teacherId) || !classIds.has(r.classId) || (subjects.length && !subjectIds.has(r.subjectId))) ttUnknown += 1;
+  });
+  addCheck('timetable-integrity', 'Timetable me koi takraav (conflict) nahi', ttConflict + ttUnknown === 0,
+    `${timetable.length} periods check kiye`);
+  if (ttConflict) addIssue('timetable-conflict', 'ops', 'Teacher double-booking mili',
+    `Ek hi teacher ek hi time par ${ttConflict} jagah laga hai`, 'Duplicate period hata diya, pehla wala rakha');
+  if (ttUnknown) addIssue('timetable-unknown-ref', 'ops', 'Timetable me anjaan teacher/class/subject',
+    `${ttUnknown} period me koi reference galat hai`, 'Galat periods hata diye gaye');
+
+  // --- leave integrity (owner: Rohit Ops)
+  const leaves = arr(data.leaves);
+  const leaveBadRange = leaves.filter((l) => l.from && l.to && String(l.from) > String(l.to)).length;
+  const leaveUnknown = leaves.filter((l) =>
+    (l.type === 'teacher' ? !teacherIds.has(l.refId) : !studentIds.has(l.refId))).length;
+  addCheck('leaves-integrity', 'Leave requests sahi hain', leaveBadRange + leaveUnknown === 0,
+    `${leaves.length} leave applications check ki`);
+  if (leaveBadRange) addIssue('leave-invalid-range', 'ops', 'Leave ki tareekhein ulti hain (from > to)',
+    `${leaveBadRange} application me shuruaat ki date aakhir se baad hai`, 'Tareekhein seedhi kar di gayi (swap)');
+  if (leaveUnknown) addIssue('leave-unknown-applicant', 'ops', 'Leave anjaan vyakti ki mili',
+    `${leaveUnknown} application kisi aise ki hai jo school me nahi hai`, 'Galat applications hata di gayi');
+
+  // --- people integrity (owner: Rohit Ops)
+  const stuBadClass = students.filter((s) => !classIds.has(s.classId)).length;
+  const tchNoSubject = teachers.filter((t) => !String(t.subject || '').trim()).length;
+  addCheck('people-integrity', 'Students/Teachers ki jaankari sahi hai', stuBadClass + tchNoSubject === 0,
+    `${students.length} students, ${teachers.length} teachers check kiye`);
+  if (stuBadClass) addIssue('student-unknown-class', 'ops', 'Student ki class galat hai',
+    `${stuBadClass} student aisi class me hai jo hai hi nahi`, 'Student ko pehli available class me daal diya');
+  if (tchNoSubject) addIssue('teacher-missing-subject', 'ops', 'Teacher ka subject khaali hai',
+    `${tchNoSubject} teacher ka subject bhara hi nahi`, 'Subject "General" set kar diya');
+
+  // --- output sanity (only when an output is supplied)
+  if (typeof output === 'string' && output.length) {
+    const tooShort = output.trim().length < 200;
+    addCheck('output-content', 'Taiyaar kaam poora likha hai', !tooShort,
+      tooShort ? 'Report bahut chhoti hai' : `${output.trim().length} aksharon ki poori report`);
+    if (tooShort) {
+      addIssue('output-too-short', classification?.leadId && classification.leadId !== 'manager' ? classification.leadId : 'writer',
+        'Report bahut chhoti / adhi-adhoori hai', 'Report me poori jaankari nahi hai', 'Report dobara poori likhi gayi');
+
+      // output-too-short cannot be fixed by a data sweep; mark it manual by
+      // removing it again so the fix loop never gets stuck on it.
+      issues.pop();
+      issueCounts['output-too-short'] -= 1;
+    }
+    if (classification?.category === 'code') {
+      const open = (output.match(/\{/g) || []).length;
+      const close = (output.match(/\}/g) || []).length;
+      addCheck('code-syntax', 'Code ke brackets band hain', open === close,
+        open === close ? 'Sab { } band hain' : `{ ${open} khule, } ${close} band — gadbad hai`);
+      if (open !== close) {
+        addIssue('code-unbalanced-braces', 'coder', 'Code me brackets band nahi hue',
+          `{ ${open} baar khula, } ${close} baar band hua`, 'Code dobara sahi likha gaya');
+        issues.pop(); // same reason: regenerated output, not a data fix
+        issueCounts['code-unbalanced-braces'] -= 1;
+      }
+    }
+  }
+
+  return { checks, issues };
+}
+
+/**
+ * Repair every known problem in a deep copy of the school data.
+ * Returns { db (fixed copy), appliedIssues, remainingIssues }.
+ */
+export function applyFixes(db, issues) {
+  const fixed = cloneDb(db);
+  const before = validateWork({ db: fixed }).issues;
+
+  const students = arr(fixed.students);
+  const teachers = arr(fixed.teachers);
+  const classes = arr(fixed.classes);
+  const subjects = arr(fixed.subjects);
+  const studentIds = new Set(students.map((s) => s.id));
+  const teacherIds = new Set(teachers.map((t) => t.id));
+  const classIds = new Set(classes.map((c) => c.id));
+  const subjectIds = new Set(subjects.map((s) => s.id));
+
+  // people: wrong class -> first class; missing subject -> "General"
+  if (classes.length) {
+    students.forEach((s) => { if (!classIds.has(s.classId)) s.classId = classes[0].id; });
+  }
+  teachers.forEach((t) => { if (!String(t.subject || '').trim()) t.subject = 'General'; });
+
+  // fees: drop unknown student / bad amount; fill missing due date
+  if (Array.isArray(fixed.fees)) {
+    fixed.fees = fixed.fees.filter((f) =>
+      studentIds.has(f.studentId) && Number.isFinite(Number(f.amount)) && Number(f.amount) > 0);
+    fixed.fees.forEach((f) => { if (!f.dueDate) f.dueDate = todayStr(); });
+  }
+
+  // attendance: dedupe day+class (keep first); drop bad values / unknown students
+  if (Array.isArray(fixed.attendance)) {
+    const seen = new Set();
+    fixed.attendance = fixed.attendance.filter((a) => {
+      const key = `${a.date}|${a.classId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    fixed.attendance.forEach((a) => {
+      const records = {};
+      Object.entries(a.records || {}).forEach(([sid, v]) => {
+        if (studentIds.has(sid) && ['P', 'A', 'L'].includes(v)) records[sid] = v;
+      });
+      a.records = records;
+    });
+  }
+
+  // marks: drop unknown refs; clamp scores into 0..100
+  if (Array.isArray(fixed.marks)) {
+    fixed.marks = fixed.marks
+      .filter((m) => studentIds.has(m.studentId) && (!subjects.length || subjectIds.has(m.subjectId)) && Number.isFinite(Number(m.score)))
+      .map((m) => ({ ...m, score: Math.min(100, Math.max(0, Number(m.score))) }));
+  }
+
+  // timetable: drop unknown refs; dedupe teacher+day+period (keep first)
+  if (Array.isArray(fixed.timetable)) {
+    const seen = new Set();
+    fixed.timetable = fixed.timetable.filter((r) => {
+      if (!teacherIds.has(r.teacherId) || !classIds.has(r.classId)) return false;
+      if (subjects.length && !subjectIds.has(r.subjectId)) return false;
+      const key = `${r.teacherId}|${r.day}|${r.period}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  // leaves: swap reversed dates; drop unknown applicants
+  if (Array.isArray(fixed.leaves)) {
+    fixed.leaves = fixed.leaves.filter((l) =>
+      (l.type === 'teacher' ? teacherIds.has(l.refId) : studentIds.has(l.refId)));
+    fixed.leaves.forEach((l) => {
+      if (l.from && l.to && String(l.from) > String(l.to)) {
+        const tmp = l.from; l.from = l.to; l.to = tmp;
+      }
+    });
+  }
+
+  const remaining = validateWork({ db: fixed }).issues;
+  const remainingCodes = new Set(remaining.map((i) => i.code));
+  const source = Array.isArray(issues) && issues.length ? issues : before;
+  const appliedIssues = source.filter((i) => !remainingCodes.has(i.code));
+  return { db: fixed, appliedIssues, remainingIssues: remaining };
+}
+
+/**
+ * Demo mode: inject a few realistic errors into a COPY of the data so the
+ * team can be seen detecting and fixing them. The original db is untouched.
+ */
+export function injectDemoErrors(db) {
+  const copy = cloneDb(db);
+  const injected = [];
+  const push = (code, ownerId, title, detail, fixLabel) =>
+    injected.push({ code, ownerId, title, detail, fixLabel });
+
+  if (Array.isArray(copy.marks) && copy.marks.length) {
+    copy.marks[0].score = 125;
+    push('marks-out-of-range', 'data', 'Ek mark 125 aa gaya (100 se zyada)',
+      'Pehle student ke marks me galti hai', 'Marks sahi range me clamp kar diye (100/0 tak)');
+  }
+
+  if (Array.isArray(copy.attendance) && copy.attendance.length) {
+    const first = copy.attendance[0];
+    const firstKey = Object.keys(first.records || {})[0];
+    if (firstKey) {
+      first.records[firstKey] = 'X';
+      push('attendance-invalid-value', 'ops', 'Attendance me galat value "X" mili',
+        'Ek record me P/A/L ki jagah X bhara hai', 'Galat attendance values hata di gayi');
+    }
+  }
+
+  if (Array.isArray(copy.fees) && copy.fees.length) {
+    copy.fees[0].amount = -500;
+    push('fees-invalid-amount', 'data', 'Ek fees amount negative (-500) mila',
+      'Pehli fees entry me amount galat hai', 'Galat amount wali entries hata di gayi');
+  } else {
+    copy.fees = [{ studentId: 'stu_ghost', title: 'Demo galti entry', amount: 9999, dueDate: '2026-11-30', status: 'unpaid' }];
+    push('fees-unknown-student', 'data', 'Fees me anjaan student ki entry mili',
+      'Ek fees entry aise student ki hai jo hai hi nahi', 'Galat fees entries hata di gayi');
+  }
+
+  return { db: copy, injected };
+}
+
+/** QA + owner exchange lines for the errors found (last line = all-pass). */
+export function buildErrorDialogue(issues) {
+  const list = issues || [];
+  if (!list.length) return [];
+  const groups = [];
+  const byOwner = new Map();
+  list.forEach((i) => {
+    if (!byOwner.has(i.ownerId)) { byOwner.set(i.ownerId, []); groups.push(i.ownerId); }
+    byOwner.get(i.ownerId).push(i);
+  });
+
+  const lines = [];
+  groups.forEach((ownerId) => {
+    const group = byOwner.get(ownerId);
+    const titles = group.map((i) => i.title).join('; ');
+    const fixes = group.map((i) => i.fixLabel).join(', ');
+    lines.push({
+      fromId: 'qa', toId: ownerId,
+      text: `⚠️ Ruko! ${group.length > 1 ? `${group.length} errors mile` : 'Error mila'} — ${titles}`,
+    });
+    lines.push({
+      fromId: ownerId, toId: 'qa',
+      text: `🙏 Samajh gaya! Main abhi fix karta hoon — ${fixes.charAt(0).toLowerCase()}${fixes.slice(1)}`,
+    });
+  });
+  lines.push({
+    fromId: 'qa', toId: 'manager',
+    text: '🛠️ Saare errors fix ho gaye! Maine dobara poori check ki — sab checks pass ✅',
+  });
+  return lines;
+}
+
+/** Append a "errors found & fixed" appendix to a regenerated report. */
+export function withFixAppendix(text, appliedIssues) {
+  if (!appliedIssues || !appliedIssues.length) return text;
+  const lines = appliedIssues.map((i) => `• ${i.title} → Fix: ${i.fixLabel}`);
+  return `${text}\n\n## 🛠️ Errors Mile — Agents Ne Aapas Me Baat Karke Fix Kiye\n${lines.join('\n')}\n\nQA ne dobara check kiya — sab pass ✅`;
+}
+

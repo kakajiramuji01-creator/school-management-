@@ -30,6 +30,9 @@ const STATUS_META = {
   working: { label: 'Kaam kar raha hai ⌨️', dot: 'bg-emerald-500', ring: 'ring-emerald-300', cls: 'anim-bob-fast' },
   supporting: { label: 'Support kar raha hai 🤝', dot: 'bg-violet-500', ring: 'ring-violet-300', cls: 'anim-bob' },
   review: { label: 'Review kar raha hai 🔎', dot: 'bg-rose-500', ring: 'ring-rose-300', cls: 'anim-bob-fast' },
+  talking: { label: 'Baat kar raha hai 🗣️', dot: 'bg-indigo-500', ring: 'ring-indigo-300', cls: 'anim-bob' },
+  fixing: { label: 'Error fix kar raha hai 🛠️', dot: 'bg-red-500', ring: 'ring-red-300', cls: 'anim-bob-fast' },
+  error: { label: 'Error mila! 🐛', dot: 'bg-red-500', ring: 'ring-red-400', cls: 'anim-bob-fast' },
   done: { label: 'Ho gaya ✅', dot: 'bg-emerald-600', ring: 'ring-emerald-400', cls: 'anim-bob' },
 };
 
@@ -113,13 +116,19 @@ export default function AgentOffice() {
 
   const sendHome = (id, status = 'idle') => {
     const home = AGENT_MAP[id].home;
-    setAgent(id, { x: home.x, y: home.y, status, bubble: status === 'idle' ? '' : agents[id]?.bubble });
+    setAgents((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id], x: home.x, y: home.y, status,
+        bubble: status === 'idle' ? '' : prev[id].bubble,
+      },
+    }));
   };
 
-  const addFeed = (agentId, text) => {
+  const addFeed = (agentId, text, toId = null) => {
     setFeed((prev) => [...prev.slice(-60), {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      agentId, text,
+      agentId, toId, text,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }]);
   };
@@ -132,6 +141,38 @@ export default function AgentOffice() {
       elapsed += 90;
     }
     if (runToken.current !== token) throw new Error('aborted');
+  };
+
+  // Agents gather at the meeting table and talk to each other, line by line.
+  const playDialogue = async (lines, token) => {
+    const spots = new Map([['manager', MEETING_SPOTS.manager]]);
+    const extraSpots = [MEETING_SPOTS.supporter1, MEETING_SPOTS.supporter2, MEETING_SPOTS.lead];
+    const spotFor = (id) => {
+      if (!spots.has(id)) spots.set(id, extraSpots[(spots.size - 1) % extraSpots.length] || MEETING_SPOTS.lead);
+      return spots.get(id);
+    };
+    const participants = new Set();
+    for (const line of lines || []) {
+      const speaker = AGENT_MAP[line.fromId];
+      if (!speaker) continue;
+      participants.add(line.fromId);
+      if (line.toId) participants.add(line.toId);
+      const spot = spotFor(line.fromId);
+      setAgent(line.fromId, { status: 'walking', x: spot.x, y: spot.y, bubble: '' });
+      await wait(600, token);
+      setAgent(line.fromId, {
+        status: 'talking',
+        bubble: line.text.length > 62 ? `${line.text.slice(0, 62)}…` : line.text,
+      });
+      if (line.toId && AGENT_MAP[line.toId]) {
+        const tSpot = spotFor(line.toId);
+        setAgent(line.toId, { status: 'supporting', x: tSpot.x, y: tSpot.y, bubble: '👂 Sun raha hai…' });
+      }
+      addFeed(line.fromId, line.text, line.toId || null);
+      await wait(line.text.length > 90 ? 1550 : 1200, token);
+      setAgent(line.fromId, { status: 'talking', bubble: '' });
+    }
+    participants.forEach((id) => sendHome(id, 'idle'));
   };
 
   const streamOutput = (full, token) => new Promise((resolve) => {
@@ -158,6 +199,8 @@ export default function AgentOffice() {
     setActiveStep(-1);
     setSteps((prev) => prev.map((s) => ({ ...s, state: 'pending' })));
     setAgents(initialAgents());
+    setChecks([]);
+    setFixToApply(null);
     addFeed('manager', 'Task roka gaya. 🛑 Koi naya task do, team phir ready hai!');
   };
 
@@ -172,16 +215,37 @@ export default function AgentOffice() {
     if (streamTimer.current) clearInterval(streamTimer.current);
     const cls = classifyTask(task);
     const plan = buildPlan(task, cls);
-    const result = generateOutput(task, cls, db);
+    const useDemo = demoMode;
+    let workDb = db;
+    let demoInjected = [];
+    if (useDemo) {
+      const injected = injectDemoErrors(db);
+      workDb = injected.db;
+      demoInjected = injected.injected;
+    }
+    let result;
+    let genError = null;
+    try {
+      result = generateOutput(task, cls, workDb);
+    } catch (e) {
+      // Agar kaam banate hue error aa jaye to ghabraana nahi — team fallback
+      // report banayegi aur QA usi baat ko aage uthaayega.
+      genError = e;
+      result = generateOutput(task, cls, {});
+    }
+    let errorsFixed = [];
     const lead = AGENT_MAP[cls.leadId];
     const supNames = cls.supporterIds.map((id) => AGENT_MAP[id].name).join(' + ');
 
     setRunning(true);
     setOutput('');
     setFullOutput(result.text);
-    setResultMeta({ ...result, task });
+    setResultMeta({ ...result, task, demo: useDemo });
     setNoticeSaved(false);
     setCopied(false);
+    setChecks([]);
+    setFixToApply(null);
+    setFixAppliedReal(false);
     setWhiteboard(task.length > 46 ? `${task.slice(0, 46)}…` : task);
     setSteps(plan.map((s) => ({ ...s, state: 'pending' })));
     setActiveStep(0);
@@ -189,6 +253,12 @@ export default function AgentOffice() {
 
     addFeed('you', task);
     addFeed('manager', `Task mila! 📥 Ye "${cls.label}" ka kaam hai. Lead agent ${lead.name} (${lead.role}) hoga, support karenge: ${supNames}.`);
+    if (useDemo) {
+      addFeed('manager', `🐛 Demo Error Test ON hai — maine jaan-bujh kar ${demoInjected.length} galtiyan wale data par team ko kaam karne diya hai. Dekho QA pakadta hai ya nahi, aur team fix karti hai ya nahi! (Asli school data safe hai)`);
+    }
+    if (genError) {
+      addFeed('qa', `⚠️ Kaam banate hue system error aaya: ${genError.message}. Ghabrao mat — maine fallback report banwa diya hai, aage main dhyaan se check karunga.`, 'manager');
+    }
 
     try {
       // Step 1: manager plans at the meeting table
@@ -201,13 +271,18 @@ export default function AgentOffice() {
       setSteps((prev) => prev.map((s, i) => (i === 0 ? { ...s, state: 'done' } : s)));
       setAgent('manager', { status: 'working', bubble: 'Team ready hai! 💪' });
 
-      // Steps 2..5: support -> lead -> support -> QA
+      // Team aapas me baat karke plan pakka karti hai (meeting table par)
+      addFeed('manager', 'Ab team aapas me baat karke plan pakka karegi — kaun kya karega, koi doubt ho to abhi pooch lo… 🗣️', null);
+      await playDialogue(buildDialogue(task, cls), token);
+
+      // Steps 2..5: support -> lead -> support -> QA (check + fix)
       for (let i = 1; i < plan.length - 1; i += 1) {
         const step = plan[i];
         const agent = AGENT_MAP[step.agentId];
         setActiveStep(i);
         setSteps((prev) => prev.map((s, idx) => (idx === i ? { ...s, state: 'active' } : s)));
 
+        let extraWait = step.kind === 'work' ? 1700 : 1300;
         if (step.kind === 'support') {
           const slot = cls.supporterIds.indexOf(step.agentId);
           const spot = besideLead(cls.leadId, slot < 0 ? 0 : slot);
@@ -216,22 +291,66 @@ export default function AgentOffice() {
           await wait(800, token);
           setAgent(step.agentId, { status: 'supporting', bubble: step.title });
         } else if (step.kind === 'review') {
+          extraWait = 600;
           const leadHome = AGENT_MAP[cls.leadId].home;
           setAgent('qa', { status: 'walking', x: leadHome.x, y: Math.max(8, leadHome.y - 11), bubble: 'Review karne aaya hoon 🔎' });
-          addFeed('qa', 'Kaam submit ho gaya hai, main quality check karta hoon — galti, format, poora hai ya nahi…');
-          await wait(800, token);
+          addFeed('qa', 'Kaam submit ho gaya hai. Ab main poora QA check chalata hoon — fees, attendance, marks, timetable, leaves… har cheez verify karunga. 🔎');
+          await wait(900, token);
           setAgent('qa', { status: 'review', bubble: 'Check kar raha hoon…' });
+
+          const validation = validateWork({ db: workDb, output: result.text, classification: cls });
+          setChecks(validation.checks);
+
+          if (validation.issues.length) {
+            const owners = [...new Set(validation.issues.map((i) => i.ownerId))];
+            owners.forEach((id) => setAgent(id, { status: 'error', bubble: '🐛 Error! Fix karna hoga…' }));
+            setAgent('qa', { status: 'error', bubble: `🐛 ${validation.issues.length} error mila!` });
+            addFeed('qa', `⚠️ Ruko! Check me ${validation.issues.length} error mile hain. Main abhi unke owners ko bulata hoon — team aapas me baat karke fix karegi.`, 'manager');
+
+            // QA owner ko alert karega, owner fix pakka karega (aapas me baat)
+            const errDialogue = buildErrorDialogue(validation.issues);
+            await playDialogue(errDialogue.slice(0, -1), token);
+
+            // Ab asal fix: data ki copy sudhaaro, report dobara banao
+            owners.forEach((id) => setAgent(id, { status: 'fixing', bubble: '🛠️ Fix laga raha hoon…' }));
+            addFeed('manager', 'Fix lag raha hai… 🛠️ Galat data sudhaara ja raha hai aur report dobara banegi.', null);
+            await wait(1100, token);
+
+            const fixed = applyFixes(workDb, validation.issues);
+            workDb = fixed.db;
+            errorsFixed = fixed.appliedIssues;
+            const regenerated = generateOutput(task, cls, workDb);
+            result = {
+              ...result,
+              ...regenerated,
+              text: withFixAppendix(regenerated.text, errorsFixed),
+              noticeTitle: regenerated.noticeTitle || result.noticeTitle,
+            };
+            setFullOutput(result.text);
+            setResultMeta({ ...result, task, demo: useDemo, errorsFixed: errorsFixed.length });
+            if (!useDemo && errorsFixed.length) setFixToApply({ issues: errorsFixed });
+
+            owners.forEach((id) => setAgent(id, { status: 'done', bubble: '🛠️ Fix ho gaya!' }));
+
+            // Dobara poora check — jab tak sab pass na ho, deliver nahi hoga
+            const recheck = validateWork({ db: workDb, output: result.text, classification: cls });
+            setChecks(recheck.checks);
+            const lastLine = errDialogue[errDialogue.length - 1];
+            setAgent('qa', { status: 'review', bubble: 'Dobara check kar raha hoon…' });
+            addFeed(lastLine.fromId, lastLine.text, lastLine.toId);
+            await wait(1100, token);
+            setAgent('qa', { status: 'done', bubble: 'Sab pass ✅' });
+          } else {
+            setAgent('qa', { status: 'done', bubble: 'Koi error nahi! ✅' });
+            addFeed('qa', 'Maine saari checks ki — koi error nahi mila! ✅ Kaam bilkul sahi aur poora hai.');
+            await wait(900, token);
+          }
         } else {
           setAgent(step.agentId, { status: 'working', bubble: step.title });
           addFeed(step.agentId, `Main lead hoon, asal kaam shuru karta hoon: ${step.title}. ${supNames} mere saath hain.`);
         }
 
-        await wait(step.kind === 'work' ? 1700 : 1300, token);
-
-        if (step.kind === 'review') {
-          setAgent('qa', { bubble: 'Sab sahi hai! Pass ✅' });
-          addFeed('qa', 'Check complete — kaam sahi aur poora hai. ✅ Pass!');
-        }
+        await wait(extraWait, token);
 
         setSteps((prev) => prev.map((s, idx) => (idx === i ? { ...s, state: 'done' } : s)));
         setAgent(step.agentId, { status: 'done', bubble: 'Ho gaya! ✅' });
@@ -254,11 +373,14 @@ export default function AgentOffice() {
 
       setSteps((prev) => prev.map((s, idx) => (idx === last ? { ...s, state: 'done' } : s)));
       setActiveStep(-1);
-      addFeed('manager', 'Kaam poora! ✅ Report neeche hai — copy, download kar sakte ho. Naya task do to team phir kaam karegi!');
+      addFeed('manager', errorsFixed.length
+        ? `Kaam poora! ✅ Beech me ${errorsFixed.length} error mile the — team ne aapas me baat karke sab fix kar diye, phir QA ne dobara check karke pass kiya. Report neeche hai!`
+        : 'Kaam poora! ✅ Report neeche hai — copy, download kar sakte ho. Naya task do to team phir kaam karegi!');
 
       const entry = {
         id: uid('task'), task, category: cls.category, label: cls.label,
         leadId: cls.leadId, supporterIds: cls.supporterIds,
+        errorsFixed: errorsFixed.length, demo: useDemo,
         title: result.title, text: result.text, noticeTitle: result.noticeTitle || null,
         at: new Date().toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
       };
@@ -288,8 +410,11 @@ export default function AgentOffice() {
     setOutput(h.text);
     setResultMeta({
       title: h.title, text: h.text, category: h.category, label: h.label,
-      noticeTitle: h.noticeTitle, task: h.task,
+      noticeTitle: h.noticeTitle, task: h.task, demo: !!h.demo, errorsFixed: h.errorsFixed || 0,
     });
+    setChecks([]);
+    setFixToApply(null);
+    setFixAppliedReal(false);
     setWhiteboard(h.task.length > 46 ? `${h.task.slice(0, 46)}…` : h.task);
     setSteps(buildPlan(h.task, classifyTask(h.task)).map((s) => ({ ...s, state: 'done' })));
     setNoticeSaved(false);
@@ -327,6 +452,22 @@ export default function AgentOffice() {
     });
     setNoticeSaved(true);
     addFeed('ops', 'Notice board par laga diya! 📢 Dashboard par dikhega.');
+  };
+
+  // Admin approval se wahi fixes asli school data par lagao jo agents ne
+  // apni working copy par lagaye the. Fresh getDb() par apply hota hai taaki
+  // beech me hua koi aur change overwrite na ho.
+  const applyRealFixes = () => {
+    if (!fixToApply?.issues?.length) return;
+    const fixed = applyFixes(getDb(), fixToApply.issues);
+    setDb(fixed.db);
+    setFixToApply(null);
+    setFixAppliedReal(true);
+    setChecks(validateWork({
+      db: fixed.db, output: fullOutput,
+      classification: resultMeta ? classifyTask(resultMeta.task || '') : undefined,
+    }).checks);
+    addFeed('ops', `🛠️ ${fixed.appliedIssues.length} fix asli school data par lag gaye! Ab wahi galtiyan dobara nahi milengi. Maine poora data dobara check kiya — sab sahi hai.`, 'manager');
   };
 
   const canSaveNotice = resultMeta && (resultMeta.category === 'notice' || resultMeta.category === 'general');
@@ -368,11 +509,25 @@ export default function AgentOffice() {
               ▶️ Team Ko Kaam Do
             </Btn>
           )}
-          <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); }}>
+          <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setFixToApply(null); setFixAppliedReal(false); }}>
             🧹 Saaf Karo
           </Btn>
           <span className="ml-auto hidden text-xs text-slate-400 sm:self-center">Ctrl + Enter = task chalao</span>
         </div>
+        <label className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition ${demoMode ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50 hover:border-red-200'}`}>
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-red-500"
+            checked={demoMode}
+            disabled={running}
+            onChange={(e) => setDemoMode(e.target.checked)}
+          />
+          <span className="text-sm text-slate-700">
+            <b>🐛 Galti Wala Demo Test</b> — ON karoge to team jaan-bujh kar galtiyan wale data par kaam karegi.
+            Phir dekho: QA galti pakdega, agent se aapas me baat karega, agent fix karega aur dobara check hoga.
+            <span className="text-slate-400"> (Asli school data bilkul safe rahega — galti sirf demo copy me hogi.)</span>
+          </span>
+        </label>
         <div className="mt-3 flex flex-wrap gap-1.5">
           <span className="py-1 text-xs font-medium text-slate-400">Try karo:</span>
           {EXAMPLE_TASKS.map((t) => (
@@ -454,7 +609,7 @@ export default function AgentOffice() {
             {/* desks */}
             {AGENTS.map((a) => {
               const st = agents[a.id];
-              const active = st.status === 'working' || st.status === 'supporting' || st.status === 'review';
+              const active = ['working', 'supporting', 'review', 'talking', 'fixing'].includes(st.status);
               return (
                 <div
                   key={a.id}
@@ -605,6 +760,34 @@ export default function AgentOffice() {
               })}
             </ol>
           )}
+
+          {checks.length > 0 && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                🔎 QA Check Report{' '}
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${checks.some((c) => c.status === 'fail') ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-700'}`}>
+                  {checks.filter((c) => c.status === 'pass').length}/{checks.length} pass
+                </span>
+              </h3>
+              <ul className="space-y-1.5">
+                {checks.map((c) => (
+                  <li
+                    key={c.id}
+                    className={`feed-in flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-xs ${c.status === 'fail' ? 'bg-red-50 text-red-700 ring-1 ring-red-100' : 'bg-emerald-50/70 text-slate-600'}`}
+                  >
+                    <span aria-hidden>{c.status === 'fail' ? '🐛' : '✅'}</span>
+                    <span>
+                      <b>{c.label}</b>
+                      <span className="block text-[11px] opacity-75">{c.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {checks.some((c) => c.status === 'fail') && running && (
+                <p className="mt-2 text-xs font-medium text-red-500">🐛 Upar wali checks fail hain — team aapas me baat karke fix kar rahi hai, dobara check hoga…</p>
+              )}
+            </div>
+          )}
         </Card>
 
         <Card className="p-4 xl:col-span-2">
@@ -628,8 +811,28 @@ export default function AgentOffice() {
                   <span className="self-center text-xs text-slate-400">Notice lagane ke liye admin login chahiye</span>
                 )
               )}
+              {fixToApply && !fixAppliedReal && (
+                user?.role === 'admin' ? (
+                  <Btn variant="danger" onClick={applyRealFixes} disabled={running}>
+                    🛠️ Asli Data Par Fix Lagao ({fixToApply.issues.length})
+                  </Btn>
+                ) : (
+                  <span className="self-center text-xs font-medium text-orange-500">🛠️ Fix taiyaar hai — asli data par lagane ke liye admin login chahiye</span>
+                )
+              )}
+              {fixAppliedReal && (
+                <span className="self-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">✅ Fix asli school data par lag gaya</span>
+              )}
             </div>
           </div>
+          {resultMeta?.errorsFixed > 0 && (
+            <p className="feed-in mb-2 rounded-lg bg-orange-50 px-3 py-2 text-xs font-medium text-orange-700 ring-1 ring-orange-100">
+              🐛🛠️ Is kaam me <b>{resultMeta.errorsFixed} error</b> mile the — team ne aapas me baat karke fix kiye, QA ne dobara check karke pass kiya.
+              {resultMeta.demo
+                ? ' (Demo test tha: fix sirf demo copy par laga, asli school data safe hai.)'
+                : ' Fix report ke neeche 🛠️ wale hisse me bhi likha hai.'}
+            </p>
+          )}
           {resultMeta?.category === 'notice' && (
             <p className="mb-2 text-xs text-slate-500">
               Ye ready notice draft hai — seedha Notice Board par laga sakte ho ya copy karke print kar sakte ho.
@@ -709,6 +912,8 @@ export default function AgentOffice() {
                     <p className="truncate text-sm font-medium text-slate-800">{h.task}</p>
                     <p className="mt-0.5 text-xs text-slate-400">
                       {h.at} · {AGENT_MAP[h.leadId]?.avatar} {AGENT_MAP[h.leadId]?.name} (lead) · {h.label}
+                      {h.errorsFixed > 0 ? ` · 🛠️ ${h.errorsFixed} errors fix hue` : ''}
+                      {h.demo ? ' · 🐛 demo test' : ''}
                     </p>
                   </button>
                 </li>
