@@ -54669,7 +54669,10 @@ const {Reflector} = NS_Reflector;
 const $=id=>document.getElementById(id), V=THREE.Vector3, TAU=Math.PI*2, clamp=THREE.MathUtils.clamp;
 const bootEl=$('boot');
 const setBoot=html=>{if(bootEl)bootEl.innerHTML=html};
-const showBootError=m=>{if(bootEl){bootEl.classList.add('err');bootEl.innerHTML='⚠ NEON RUSH failed to start<br><small>'+String(m).split('<br>').map(s=>s.replace(/</g,'&lt;')).join('<br>')+'</small>'}};
+const showBootError=m=>{if(bootEl){bootEl.classList.add('err');
+  // show the FULL error text so the exact cause is visible
+  const lines=String(m).split('<br>').map(s=>s.replace(/</g,'&lt;'));
+  bootEl.innerHTML='⚠ NEON RUSH failed to start<br><small style="white-space:pre-wrap;word-break:break-word">'+lines.join('<br>')+'</small>'}};
 // WebGL capability check with a detailed report
 function webglCheck(){
  try{
@@ -54683,6 +54686,12 @@ function webglCheck(){
 }
 window.addEventListener('error',e=>showBootError(e.message||'script error'));
 window.addEventListener('unhandledrejection',e=>showBootError((e.reason&&e.reason.message)||String(e.reason)));
+// Capture every console.error so that if the game fails to start, the exact
+// cause (e.g. a three.js shader-compile error) is shown instead of a generic
+// "failed to start".
+const __errs=[];const _ce=console.error;console.error=(...a)=>{__errs.push(a.map(x=>{try{return x&&x.message?x.message:String(x)}catch{return String(x)}}).join(' '));_ce(...a)};
+setTimeout(()=>{if(bootEl&&bootEl.isConnected){const e=__errs.find(x=>/shader|WebGL|GLSL|program|compile|context/i.test(x));
+  if(e)showBootError('Startup error (see console):<br><small>'+e.replace(/</g,'&lt;')+'</small>')}},6000);
 
 // ---------- DATA: 5 categories x 4 phases = 20 tracks ----------
 const CATS=[
@@ -54705,7 +54714,10 @@ let drv=0,garage,hero,car=0,color='#e0103a',matte=false,cat=0,ph=0;
 let ren;const wg=webglCheck();
 if(!wg.ok){showBootError('This browser does not support WebGL.<br>NEON RUSH needs WebGL to run.<br>Use a modern browser (Chrome/Edge/Firefox) with hardware acceleration ON, or try another browser.');throw new Error('WebGL unavailable')}
 setBoot('✓ WebGL '+wg.version+' · '+(wg.renderer||'GPU')+'<br><small>starting…</small>');
-try{ren=new THREE.WebGLRenderer({antialias:true})}catch(e){showBootError('WebGL context creation failed.<br>Restart your browser or enable hardware acceleration in browser settings.');throw e}
+// Try a full-featured renderer first; if that context fails on this GPU, fall
+// back to a minimal one so the game still runs.
+try{ren=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}
+catch(e){try{ren=new THREE.WebGLRenderer({antialias:false})}catch(e2){showBootError('WebGL context creation failed.<br>Restart your browser or enable hardware acceleration in browser settings.');throw e2}}
 ren.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(ren.domElement);
 // context-loss handling so a GPU hiccup shows a clear message instead of a freeze
 ren.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();showBootError('Graphics context lost.<br>Restart the game (refresh the page).')},false);
@@ -54713,10 +54725,15 @@ const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(65,1,.5,900);
 const comp=new EffectComposer(ren);comp.addPass(new RenderPass(scene,cam));
 const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.7,.4,.85);comp.addPass(bloom);comp.addPass(new OutputPass());
 // COLOR GRADING: tint / shade / saturation / barrel warp + vignette
-const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},tint:{value:new V(1,1,1)},shade:{value:new V()},sat:{value:1},warp:{value:0},vig:{value:.55}},
+// Built defensively: if the custom GLSL fails to compile on this GPU/driver,
+// we fall back to no grade pass so the game still runs.
+let grade;
+try{
+ grade=new ShaderPass({uniforms:{tDiffuse:{value:null},tint:{value:new V(1,1,1)},shade:{value:new V()},sat:{value:1},warp:{value:0},vig:{value:.55}},
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:'uniform sampler2D tDiffuse;uniform vec3 tint,shade;uniform float sat,warp,vig;varying vec2 v;void main(){vec2 o=(v-.5)*warp;vec3 c=vec3(texture2D(tDiffuse,v+o).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v-o).b);float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,sat)*tint+shade*(1.-l)*(1.-l);c=(c-.5)*1.1+.5;float d=length(v-.5);c*=1.-vig*d*d*1.7;c*=1.-.4*pow(d,2.);gl_FragColor=vec4(c,1.);}'});
-comp.addPass(grade);
+ comp.addPass(grade);
+}catch(e){console.warn('Color-grade shader unavailable, using plain output:',e);grade=null}
 
 // ---------- PROCEDURAL TEXTURES (PBR maps: albedo / roughness / normal / metalness / emissive) ----------
 function canvasTex(size,fn,srgb){const c=document.createElement('canvas');c.width=c.height=size;fn(c.getContext('2d'),size);
@@ -54790,7 +54807,10 @@ function makePedBody(){const g=new THREE.Group(),suit=std({color:0xffffff});
 const PED_SUITS=[0x1565ff,0xe0218a,0x1fa35a,0xff8c00,0x8e44ad,0x16a085,0xd35400,0x2c3e50,0xf1c40f,0x7f8c8d];
 // Pedestrian body material with GPU walk cycle (legs swing, arms counter-swing)
 const pedMat=std({color:0xffffff,roughness:.8});
+// GPU walk cycle: only injected if the shader includes are found; otherwise the
+// material stays a plain standard material so it always compiles on any GPU.
 pedMat.onBeforeCompile=(s)=>{
+ if(!s.vertexShader.includes('#include <common>')||!s.vertexShader.includes('#include <begin_vertex>'))return;
  s.uniforms.uTime={value:0};
  s.vertexShader=s.vertexShader.replace('#include <common>',
   '#include <common>\nattribute float aPart;\nattribute float aPhase;\nattribute float aSpd;\nuniform float uTime;');
@@ -54818,7 +54838,7 @@ function build(){
  let seed=(cat*4+ph+1)*7919;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
  curve=new THREE.CatmullRomCurve3(Array.from({length:F.pts},(_,i)=>{const a=i/F.pts*TAU,r=(230+ph*25)*(1+(R()-.5)*F.k*2);return new V(Math.cos(a)*r,0,Math.sin(a)*r)}),true,'centripetal');
  P=curve.getSpacedPoints(N).slice(0,N);T=P.map((_,i)=>curve.getTangentAt(i/N).normalize());len=curve.getLength();W=F.w;
- scene.background=new THREE.Color(C.sky);scene.fog=new THREE.Fog(C.sky,80,C.rain?330:520);grade.uniforms.tint.value.set(...C.tint);grade.uniforms.shade.value.set(...[[0,.05,.09],[.08,.02,-.02],[-.01,.02,.06],[.03,.01,-.02],[0,.02,.05]][cat]);grade.uniforms.sat.value=[1.25,1.15,.75,1.1,.9][cat];
+ scene.background=new THREE.Color(C.sky);scene.fog=new THREE.Fog(C.sky,80,C.rain?330:520);if(grade){grade.uniforms.tint.value.set(...C.tint);grade.uniforms.shade.value.set(...[[0,.05,.09],[.08,.02,-.02],[-.01,.02,.06],[.03,.01,-.02],[0,.02,.05]][cat]);grade.uniforms.sat.value=[1.25,1.15,.75,1.1,.9][cat]}
  world.add(new THREE.HemisphereLight(C.sky,C.gnd,1.4));const sun=new THREE.DirectionalLight(cat==1?0xffaa55:0xffffff,C.sun);sun.position.set(100,80,40);world.add(sun);
  const floor=new THREE.PlaneGeometry(1400,1400);
  if(C.wet){const rs=[256,512,1024][q];mirror=new Reflector(floor,{color:0x555a66,textureWidth:rs,textureHeight:rs});}
@@ -54875,13 +54895,15 @@ onresize=resize;
 
 // ---------- AUDIO ----------
 let ac,eng,engG,sir,sirG,scr,scrG,noise;
-function audio(){if(ac){ac.resume();return}ac=new AudioContext();
+function audio(){if(ac){ac.resume();return}try{ac=new AudioContext()}catch(e){console.warn('Audio unavailable:',e);return}
+ try{
  const node=(src,freq,type)=>{const f=ac.createBiquadFilter(),g=ac.createGain();f.type=type;f.frequency.value=freq;g.gain.value=0;src.connect(f).connect(g).connect(ac.destination);src.start();return g};
  noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);noise.getChannelData(0).forEach((_,i,a)=>a[i]=Math.random()*2-1);
  eng=ac.createOscillator();eng.type='sawtooth';engG=node(eng,700,'lowpass');
  sir=ac.createOscillator();sir.type='square';sirG=node(sir,1800,'lowpass');
- scr=ac.createBufferSource();scr.buffer=noise;scr.loop=true;scrG=node(scr,2200,'bandpass')}
-function burst(f,vol,d){if(!ac)return;const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noise;fl.frequency.value=f;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);s.connect(fl).connect(g).connect(ac.destination);s.start();s.stop(ac.currentTime+d)}
+ scr=ac.createBufferSource();scr.buffer=noise;scr.loop=true;scrG=node(scr,2200,'bandpass')
+ }catch(e){console.warn('Audio init failed:',e);ac=null}}
+function burst(f,vol,d){if(!ac)return;try{const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noise;fl.frequency.value=f;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);s.connect(fl).connect(g).connect(ac.destination);s.start();s.stop(ac.currentTime+d)}catch{}}
 
 // ---------- GAME ----------
 let state='menu',heat=1,heatPts=0,busted=0,cool=0,time=0,msgT=0,view=0,count=0,roadT=0,lastBeep=0;
@@ -54988,8 +55010,31 @@ function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;gtime+=dt;co
   cam.lookAt(base.addScaledVector(f,8).setY(1.2));cam.fov+=((p.m.userData.flame.visible?88:65)-cam.fov)*dt*4}
  cam.updateProjectionMatrix();
  garage.visible=garage.userData.ring.visible=hero.visible=state=='menu';
- grade.uniforms.warp.value=state=='race'&&p.m.userData.flame.visible?.012:0;
+ if(grade)grade.uniforms.warp.value=state=='race'&&p.m.userData.flame.visible?.012:0;
  if(rain){rain.position.set(cam.position.x,0,cam.position.z);const a=rain.geometry.attributes.position;for(let i=1;i<a.array.length;i+=3){a.array[i]-=35*dt;if(a.array[i]<0)a.array[i]+=30}a.needsUpdate=true}
- comp.render();if(!booted&&bootEl){booted=true;bootEl.remove()}requestAnimationFrame(frame)}
-build();menu();requestAnimationFrame(frame);
+ // Render defensively: the first render compiles every GLSL shader (Reflector,
+ // crowd walk-cycle, bloom, color-grade). If any fails on this GPU/driver, we
+ // progressively strip the custom features and fall back to plain rendering so
+ // the game still starts instead of freezing on the boot screen.
+ try{comp.render()}
+ catch(err){
+  if(!ren.__fallback){
+   ren.__fallback=1;console.warn('Post-processing render failed, degrading:',err);
+   // level 1: drop post-processing (bloom/grade) and render directly
+   try{comp.passes.length=0;comp.renderTarget1.dispose();comp.renderTarget2.dispose()}catch{}
+   let ok=false;
+   try{ren.render(scene,cam);ok=true}catch(e2){
+    // level 2: the custom Reflector / crowd shader itself is broken — replace
+    // every Reflector with a plain mesh and strip the crowd walk-cycle shader
+    console.warn('Direct render failed, stripping custom shaders:',e2);
+    const plainFloor=std({color:0x555a66,roughness:.6});
+    world.traverse(o=>{if(o.isReflector){try{o.material=plainFloor;o.isReflector=false}catch{}}});
+    try{pedMat.onBeforeCompile=null;pedMat.userData.shader=null}catch{}
+    try{ren.render(scene,cam);ok=true}catch(e3){showBootError('Graphics failed to render.<br>'+(e3.message||e3))}}
+   if(!ok)return
+  }
+ }
+ if(!booted&&bootEl){booted=true;bootEl.remove()}requestAnimationFrame(frame)}
+try{build();menu();requestAnimationFrame(frame)}
+catch(err){showBootError('Failed to build the world.<br>'+(err.message||err));console.error(err)}
 </script></body></html>
