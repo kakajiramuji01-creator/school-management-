@@ -26,6 +26,16 @@ const EXAMPLE_TASKS = [
   'Marketing research karo aur samjhao social media kaise kaam karta hai',
 ];
 
+const PROJECT_TASKS = [
+  { id: 'plan', agentId: 'manager', title: 'Project plan & team assign' },
+  { id: 'research', agentId: 'researcher', title: 'Market research' },
+  { id: 'docs', agentId: 'writer', title: 'Documents likhna' },
+  { id: 'design', agentId: 'designer', title: 'App design' },
+  { id: 'code', agentId: 'coder', title: 'Coding' },
+  { id: 'qa', agentId: 'qa', title: 'QA check & fix' },
+  { id: 'deliver', agentId: 'manager', title: 'Launch delivery' },
+];
+
 const STATUS_META = {
   idle: { label: 'Idle', dot: 'bg-slate-300', ring: 'ring-slate-200', cls: '' },
   thinking: { label: 'Soch raha hai…', dot: 'bg-amber-400', ring: 'ring-amber-300', cls: 'anim-bob-fast' },
@@ -96,6 +106,7 @@ export default function AgentOffice() {
   const [demoMode, setDemoMode] = useState(false);
   const [checks, setChecks] = useState([]);
   const [debugRound, setDebugRound] = useState(0);
+  const [project, setProject] = useState(null);
 
   const runToken = useRef(0);
   const streamTimer = useRef(null);
@@ -117,9 +128,9 @@ export default function AgentOffice() {
         if (sessionStorage.getItem('vo-autodemo') === '1') return;
         sessionStorage.setItem('vo-autodemo', '1');
       } catch { /* ignore */ }
-      setTaskInput('Client ko project update wala email likho');
+      setTaskInput('Nexora app launch project — poori team kaam karegi');
       document.getElementById('office-floor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      runTask('Client ko project update wala email likho');
+      runProject();
     }, 800);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,6 +248,7 @@ export default function AgentOffice() {
     setAgents(initialAgents());
     setChecks([]);
     setDebugRound(0);
+    setProject((prev) => (prev ? { ...prev, progress: 0, tasks: prev.tasks.map((t) => ({ ...t, state: 'pending' })) } : prev));
     addFeed('manager', 'Task roka gaya. 🛑 Koi naya task do, team phir ready hai!');
   };
 
@@ -304,6 +316,7 @@ export default function AgentOffice() {
     setCopied(false);
     setChecks([]);
     setDebugRound(0);
+    setProject(null);
     setWhiteboard(task.length > 46 ? `${task.slice(0, 46)}…` : task);
     setSteps(plan.map((s) => ({ ...s, state: 'pending' })));
     setActiveStep(0);
@@ -486,11 +499,173 @@ export default function AgentOffice() {
     }
   };
 
+  // 🏗️ Project Mode: poori team ek project par sequence me kaam karti hai —
+  // har agent apna hissa karke agle agent ko desk par chal kar hand-off deta hai.
+  const runProject = async () => {
+    const token = ++runToken.current;
+    if (streamTimer.current) clearInterval(streamTimer.current);
+    const projectName = 'Nexora App Launch';
+    const total = PROJECT_TASKS.length;
+    setRunning(true);
+    setOutput('');
+    setFullOutput('');
+    setResultMeta(null);
+    setSavedDocId(null);
+    setChecks([]);
+    setDebugRound(0);
+    setWhiteboard(`${projectName} 🚀`);
+    setAgents(initialAgents());
+    setSteps(PROJECT_TASKS.map((t) => ({
+      id: t.id, agentId: t.agentId, kind: 'work', title: t.title,
+      detail: `${AGENT_MAP[t.agentId].name} is kadam par kaam karega.`, state: 'pending',
+    })));
+    setProject({
+      name: projectName, progress: 0,
+      tasks: PROJECT_TASKS.map((t) => ({ ...t, state: 'pending' })),
+    });
+    addFeed('manager', `🏗️ Naya project: ${projectName}! Poori team lag gayi hai — har agent apna hissa karega aur agle ko hand-off karega. Upar board par progress dekho!`);
+
+    const markActive = (idx) => setProject((prev) => (prev ? {
+      ...prev, progress: Math.round((idx / total) * 100),
+      tasks: prev.tasks.map((t, ti) => (ti === idx ? { ...t, state: 'active' } : t)),
+    } : prev));
+    const markDone = (idx) => setProject((prev) => (prev ? {
+      ...prev, progress: Math.round(((idx + 1) / total) * 100),
+      tasks: prev.tasks.map((t, ti) => (ti === idx ? { ...t, state: 'done' } : t)),
+    } : prev));
+    const markStep = (idx, state) => setSteps((prev) => prev.map((s2, si) => (si === idx ? { ...s2, state } : s2)));
+    const handoff = async (fromId, toId, text) => {
+      const spot = besideLead(toId, 0);
+      setAgent(fromId, { status: 'walking', x: spot.x, y: spot.y, bubble: text.length > 62 ? `${text.slice(0, 62)}…` : text });
+      setAgent(toId, { status: 'supporting', bubble: '👂 Sun raha hai…' });
+      addFeed(fromId, text, toId);
+      await wait(1400, token);
+      setAgent(fromId, { status: 'done', bubble: 'Ho gaya! ✅' });
+      sendHome(fromId, 'done');
+      setAgent(toId, { status: 'working', bubble: 'Samajh gaya! 💪' });
+    };
+
+    let errorsFixed = [];
+    try {
+      // 1) Manager plan — team ko meeting table par assign
+      markActive(0); markStep(0, 'active');
+      await playDialogue([
+        { fromId: 'manager', toId: 'researcher', text: 'Meera, pehle Nexora ke users ki research karo — market kya chahta hai?' },
+        { fromId: 'researcher', toId: 'manager', text: 'Ho jayega Boss, main abhi research desk par jaati hoon.' },
+        { fromId: 'manager', toId: 'qa', text: 'Inspector, aakhir me har cheez tum check karoge — aur beech me galti dikhe to turant baat karenge.' },
+      ], token);
+      markDone(0); markStep(0, 'done');
+      setAgent('manager', { status: 'done', bubble: 'Plan ready! ✅' });
+
+      // 2) Research → Manager hand-off
+      markActive(1); markStep(1, 'active');
+      setAgent('researcher', { status: 'working', bubble: 'Research kar rahi hoon 🔍' });
+      addFeed('researcher', 'Main Nexora ke users aur market ki research kar rahi hoon…');
+      await wait(1800, token);
+      await handoff('researcher', 'manager', 'Boss, research report ready hai! 📄 Users ko chahiye: tez, saaf aur aasan app.');
+      markDone(1); markStep(1, 'done');
+
+      // 3) Documents → Designer hand-off
+      markActive(2); markStep(2, 'active');
+      setAgent('writer', { status: 'working', bubble: 'Documents likh raha hoon ✍️' });
+      addFeed('writer', 'Research padh liya — ab Nexora ke documents likhta hoon…');
+      await wait(1800, token);
+      await handoff('writer', 'designer', 'Sana, copy ready hai! 🎨 Isi par sundar design lagao.');
+      markDone(2); markStep(2, 'done');
+
+      // 4) Design → Coder hand-off
+      markActive(3); markStep(3, 'active');
+      setAgent('designer', { status: 'working', bubble: 'Design bana rahi hoon 🎨' });
+      addFeed('designer', 'Copy mil gayi — main Nexora ka design banati hoon…');
+      await wait(1800, token);
+      await handoff('designer', 'coder', 'Dev, design ready hai! 💻 Ab coding tumhari.');
+      markDone(3); markStep(3, 'done');
+
+      // 5) Coding → QA hand-off
+      markActive(4); markStep(4, 'active');
+      setAgent('coder', { status: 'working', bubble: 'Code likh raha hoon ⌨️' });
+      addFeed('coder', 'Design dekh liya — coding shuru karta hoon…');
+      await wait(1800, token);
+      await handoff('coder', 'qa', 'Inspector, code ready hai — check karo 🔎');
+      markDone(4); markStep(4, 'done');
+
+      // 6) QA check — asal validation, galti milegi to team baat karke fix karegi
+      markActive(5); markStep(5, 'active');
+      setDebugRound(1);
+      const coderHome = AGENT_MAP.coder.home;
+      setAgent('qa', { status: 'walking', x: coderHome.x, y: Math.max(8, coderHome.y - 11), bubble: 'Review karne aaya hoon 🔎' });
+      addFeed('qa', 'Code aur documents submit ho gaye. Main QA check chalata hoon… 🔎', 'coder');
+      await wait(900, token);
+      const draftCls = { category: 'document', label: 'Document', leadId: 'writer', supporterIds: ['researcher', 'ops'] };
+      const draft = '# Nexora Project Docs\n\n## Khaka\n' + 'Team ne Nexora ke documents ka khaka taiyaar kiya hai aur har hisse ko saaf rakha hai. '.repeat(6) + '\nTODO: baaki hissa baad me likhenge.\n[Date yahan likho]';
+      let wsNow = workspaceRef.current;
+      const validation = validateWork({ output: draft, classification: draftCls, workspace: wsNow, task: 'Nexora documents' });
+      setChecks(validation.checks);
+      let finalDocs = draft;
+      if (validation.issues.length) {
+        const owners = [...new Set(validation.issues.map((x) => x.ownerId))];
+        owners.forEach((id) => setAgent(id, { status: 'error', bubble: '🐛 Error! Fix karna hoga…' }));
+        setAgent('qa', { status: 'error', bubble: `🐛 ${validation.issues.length} error mila!` });
+        const errDialogue = buildErrorDialogue(validation.issues, 1);
+        await playDialogue(errDialogue.slice(0, -1), token);
+        owners.forEach((id) => setAgent(id, { status: 'fixing', bubble: '🛠️ Fix laga raha hoon…' }));
+        addFeed('manager', '🛠️ QA ne galti pakdi — team fix laga rahi hai…', null);
+        await wait(1000, token);
+        const fixed = fixWork({ output: draft, classification: draftCls, workspace: wsNow, task: 'Nexora documents', issues: validation.issues });
+        if (fixed.workspace) { wsNow = fixed.workspace; updateWorkspace(fixed.workspace); }
+        errorsFixed = fixed.appliedIssues;
+        finalDocs = fixed.text;
+        owners.forEach((id) => setAgent(id, { status: 'done', bubble: '🛠️ Fix ho gaya!' }));
+        const recheck = validateWork({ output: finalDocs, classification: draftCls, workspace: wsNow, task: 'Nexora documents' });
+        setChecks(recheck.checks);
+        const lastLine = errDialogue[errDialogue.length - 1];
+        setAgent('qa', { status: 'review', bubble: 'Dobara check kar raha hoon…' });
+        addFeed(lastLine.fromId, lastLine.text, lastLine.toId);
+        await wait(1000, token);
+      } else {
+        addFeed('qa', 'Koi error nahi mila! ✅ Sab pass hai.');
+        await wait(700, token);
+      }
+      setAgent('qa', { status: 'done', bubble: 'Sab pass ✅' });
+      markDone(5); markStep(5, 'done');
+
+      // 7) Manager delivery — centre me, report stream + library save
+      markActive(6); markStep(6, 'active');
+      setAgent('manager', { status: 'working', x: MEETING_SPOTS.center.x, y: MEETING_SPOTS.center.y, bubble: 'Nexora ready hai! 🚀' });
+      addFeed('manager', '🎉 Nexora App taiyaar hai! Poori team ne milkar banaya — project report pesh kar raha hoon…');
+      setCelebrate((c) => c + 1);
+      await wait(800, token);
+      const doneList = PROJECT_TASKS.slice(0, 6).map((t, i) => `${i + 1}. ✅ ${t.title} — ${AGENT_MAP[t.agentId].name}`).join('\n');
+      const reportText = `# ${projectName} — Project Report\nOffice: ${workspaceRef.current.officeName} | Date: ${todayStrLocal()}\n\n## Poora Hua Kaam\n${doneList}\n\n## QA Check ke Baad ke Documents\n${withFixAppendix(finalDocs, errorsFixed)}\n\n## Aakhiri Baat\nPoori team ne aapas me baat karke, ek-dusre ko hand-off karke ye project poora kiya. Galtiyan mili to team ne khud fix kiin.\n`;
+      setFullOutput(reportText);
+      setResultMeta({ title: `${projectName} Report`, text: reportText, category: 'project', label: 'Project', demo: false, errorsFixed: errorsFixed.length, task: `${projectName} project` });
+      const streamed = await streamOutput(reportText, token);
+      if (!streamed) throw new Error('aborted');
+      markDone(6);
+      setSteps((prev) => prev.map((s2) => ({ ...s2, state: 'done' })));
+      const doc = saveDocument(
+        { title: `${projectName} Report`, text: reportText },
+        { category: 'project', label: 'Project', leadId: 'manager', supporterIds: ['researcher', 'writer', 'designer', 'coder', 'qa'] },
+        projectName, errorsFixed, false,
+      );
+      addFeed('ops', `📁 Project file save ho gayi: "${doc.title}" — library me mil jayegi.`, 'manager');
+      addFeed('manager', `🏆 Project complete! ${errorsFixed.length ? `${errorsFixed.length} error mile the, team ne baat karke fix kar diye. ` : ''}Nexora taiyaar hai Boss! 🚀`);
+      await wait(1200, token);
+      AGENTS.forEach((a) => sendHome(a.id, 'done'));
+      await wait(1500, token);
+      setAgents(initialAgents());
+    } catch (e) {
+      if (e.message !== 'aborted') throw e;
+      return;
+    } finally {
+      if (runToken.current === token) setRunning(false);
+    }
+  };
+
   const playDemo = () => {
-    const demoTask = 'Client ko project update wala email likho';
-    setTaskInput(demoTask);
+    setTaskInput('Nexora app launch project — poori team kaam karegi');
     document.getElementById('office-floor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    runTask(demoTask);
+    runProject();
   };
 
   const loadDocument = (doc) => {
@@ -567,74 +742,6 @@ export default function AgentOffice() {
           </p>
         </div>
 
-        {/* ---------- Task composer ---------- */}
-        <Card className="p-4 md:p-5">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="office-task">
-            📥 Boss, koi bhi office task do
-          </label>
-          <textarea
-            id="office-task"
-            className="input min-h-[72px] resize-y"
-            placeholder="Koi bhi kaam likho… jaise: Client ko email likho · Budget report banao (budget 80000, kharcha 52300) · Presentation banao · Poster design karo · Code banao · Ya koi error likho: website me button nahi chal raha"
-            value={taskInput}
-            onChange={(e) => setTaskInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runTask(taskInput);
-            }}
-          />
-          {preview && (
-            <p className="feed-in mt-2 text-xs font-medium text-slate-600">
-              🤖 Team pehchan gayi: <b>{preview.label}</b> wala kaam hai · Lead:{' '}
-              <b>{AGENT_MAP[preview.leadId].avatar} {AGENT_MAP[preview.leadId].name}</b> · Support:{' '}
-              {preview.supporterIds.map((id) => `${AGENT_MAP[id].avatar} ${AGENT_MAP[id].name}`).join(', ')}
-            </p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {running ? (
-              <Btn variant="danger" onClick={stopTask}>🛑 Kaam Roko</Btn>
-            ) : (
-              <Btn onClick={() => runTask(taskInput)} className="bg-emerald-600 hover:bg-emerald-500">
-                ▶️ Team Ko Kaam Do
-              </Btn>
-            )}
-            <Btn variant="soft" onClick={playDemo} disabled={running} style={{ backgroundColor: '#7c3aed', color: '#fff' }} className="animate-pulse">
-              🎬 Live Demo Chalao — visuals dekho
-            </Btn>
-            <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setDebugRound(0); setSavedDocId(null); }}>
-              🧹 Saaf Karo
-            </Btn>
-            <span className="ml-auto hidden text-xs text-slate-400 sm:self-center">Ctrl + Enter = task chalao</span>
-          </div>
-          <label className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition ${demoMode ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50 hover:border-red-200'}`}>
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 shrink-0 accent-red-500"
-              checked={demoMode}
-              disabled={running}
-              onChange={(e) => setDemoMode(e.target.checked)}
-            />
-            <span className="text-sm text-slate-700">
-              <b>🐛 Galti Wala Demo Test</b> — ON karoge to is kaam ki copy me jaan-bujh kar galtiyan daali jayengi.
-              Phir dekho: kaam ke beech lead QA ko huddle me bulayega, QA galti pakdega, agent madadgar se salah lekar fix karega, aur zarurat padi to dusra round bhi chalega — phir dobara check hoga.
-              <span className="text-slate-400"> (Library me sirf saaf final file save hogi — galti wali copy kahi save nahi hoti.)</span>
-            </span>
-          </label>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="py-1 text-xs font-medium text-slate-400">Try karo:</span>
-            {EXAMPLE_TASKS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                disabled={running}
-                onClick={() => { setTaskInput(t); runTask(t); }}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        </Card>
-
         {/* ---------- Office floor + live feed ---------- */}
         <div className="mt-4 grid gap-4 xl:grid-cols-3">
           <Card className="p-3 md:p-4 xl:col-span-2">
@@ -644,7 +751,38 @@ export default function AgentOffice() {
                 <span className={`h-2 w-2 rounded-full ${running ? 'animate-pulse bg-emerald-500' : 'bg-slate-300'}`} />
                 {running ? 'Team office me kaam kar rahi hai' : 'Office khamosh hai — task ka intezaar hai'}
               </span>
+              <div className="ml-auto flex gap-1.5">
+                {running ? (
+                  <Btn variant="danger" onClick={stopTask}>🛑 Roko</Btn>
+                ) : (
+                  <Btn onClick={runProject} style={{ backgroundColor: '#7c3aed', color: '#fff' }} className="animate-pulse">🏗️ Nexora Project Chalao</Btn>
+                )}
+              </div>
             </div>
+
+            {project && (
+              <div className="feed-in mb-3 rounded-xl bg-slate-900 px-3 py-3 text-white">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold">🏗️ Project: {project.name}</p>
+                  <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold">{project.progress}% complete</span>
+                  {running && <span className="text-xs text-emerald-300">poori team kaam kar rahi hai…</span>}
+                  {!running && project.progress === 100 && <span className="text-xs font-semibold text-emerald-300">ho gaya! 🎉</span>}
+                </div>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15">
+                  <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-emerald-400 transition-all duration-700" style={{ width: `${project.progress}%` }} />
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {project.tasks.map((t) => {
+                    const a = AGENT_MAP[t.agentId];
+                    return (
+                      <span key={t.id} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${t.state === 'done' ? 'bg-emerald-500/90 text-white' : t.state === 'active' ? 'animate-pulse bg-amber-400 text-slate-900' : 'bg-white/10 text-slate-300'}`}>
+                        {t.state === 'done' ? '✅' : t.state === 'active' ? '🔄' : '⚪'} {a?.avatar} {t.title}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div
               id="office-floor"
@@ -812,6 +950,74 @@ export default function AgentOffice() {
             </div>
           </Card>
         </div>
+
+        {/* ---------- Task composer ---------- */}
+        <Card className="p-4 md:p-5">
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="office-task">
+            📥 Boss, koi bhi office task do
+          </label>
+          <textarea
+            id="office-task"
+            className="input min-h-[72px] resize-y"
+            placeholder="Koi bhi kaam likho… jaise: Client ko email likho · Budget report banao (budget 80000, kharcha 52300) · Presentation banao · Poster design karo · Code banao · Ya koi error likho: website me button nahi chal raha"
+            value={taskInput}
+            onChange={(e) => setTaskInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runTask(taskInput);
+            }}
+          />
+          {preview && (
+            <p className="feed-in mt-2 text-xs font-medium text-slate-600">
+              🤖 Team pehchan gayi: <b>{preview.label}</b> wala kaam hai · Lead:{' '}
+              <b>{AGENT_MAP[preview.leadId].avatar} {AGENT_MAP[preview.leadId].name}</b> · Support:{' '}
+              {preview.supporterIds.map((id) => `${AGENT_MAP[id].avatar} ${AGENT_MAP[id].name}`).join(', ')}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {running ? (
+              <Btn variant="danger" onClick={stopTask}>🛑 Kaam Roko</Btn>
+            ) : (
+              <Btn onClick={() => runTask(taskInput)} className="bg-emerald-600 hover:bg-emerald-500">
+                ▶️ Team Ko Kaam Do
+              </Btn>
+            )}
+            <Btn variant="soft" onClick={playDemo} disabled={running} style={{ backgroundColor: '#7c3aed', color: '#fff' }} className="animate-pulse">
+              🎬 Live Demo Chalao — visuals dekho
+            </Btn>
+            <Btn variant="ghost" onClick={() => { setTaskInput(''); setOutput(''); setFullOutput(''); setResultMeta(null); setSteps([]); setChecks([]); setDebugRound(0); setProject(null); setSavedDocId(null); }}>
+              🧹 Saaf Karo
+            </Btn>
+            <span className="ml-auto hidden text-xs text-slate-400 sm:self-center">Ctrl + Enter = task chalao</span>
+          </div>
+          <label className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition ${demoMode ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50 hover:border-red-200'}`}>
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-red-500"
+              checked={demoMode}
+              disabled={running}
+              onChange={(e) => setDemoMode(e.target.checked)}
+            />
+            <span className="text-sm text-slate-700">
+              <b>🐛 Galti Wala Demo Test</b> — ON karoge to is kaam ki copy me jaan-bujh kar galtiyan daali jayengi.
+              Phir dekho: kaam ke beech lead QA ko huddle me bulayega, QA galti pakdega, agent madadgar se salah lekar fix karega, aur zarurat padi to dusra round bhi chalega — phir dobara check hoga.
+              <span className="text-slate-400"> (Library me sirf saaf final file save hogi — galti wali copy kahi save nahi hoti.)</span>
+            </span>
+          </label>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <span className="py-1 text-xs font-medium text-slate-400">Try karo:</span>
+            {EXAMPLE_TASKS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                disabled={running}
+                onClick={() => { setTaskInput(t); runTask(t); }}
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </Card>
 
         {/* ---------- Steps + Output ---------- */}
         <div className="mt-4 grid gap-4 xl:grid-cols-3">
