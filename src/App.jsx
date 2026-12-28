@@ -31,6 +31,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* Virtual Office standalone hai — school layout/login se alag, bina login khulta hai */}
+      <Route path="/office" element={<AgentOffice />} />
       <Route
         element={
           <RequireAuth>
@@ -39,7 +41,6 @@ export default function App() {
         }
       >
         <Route index element={<Dashboard />} />
-        <Route path="office" element={<AgentOffice />} />
         <Route
           path="students"
           element={

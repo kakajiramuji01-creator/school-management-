@@ -1,21 +1,24 @@
 // ---------------------------------------------------------------------------
-// AI Agent Office — pure logic engine (no DOM, no storage). Unit-tested.
+// Mera Virtual Office — pure logic engine (no DOM, no storage). Unit-tested.
 //
-// Idea: user types ANY task (Hindi/English mixed). The engine
+// The user (Boss) types ANY office task in Hindi/English. The engine
 //   1. classifies the task and picks a LEAD agent + supporting agents,
-//   2. builds an ordered step plan (manager -> support -> lead -> support
+//   2. plans an inter-agent discussion (team talks, doubts clear hote hain),
+//   3. builds an ordered step plan (manager -> support -> lead -> support
 //      -> QA review -> manager delivers),
-//   3. generates a REAL deliverable. For school tasks (fees, attendance,
-//      exams, timetable, leaves, people) the output is computed from the
-//      actual school database passed in; for writing/code/design/research
-//      tasks it drafts a ready-to-use work product from the task text.
+//   4. generates a REAL deliverable (email, document, report, presentation,
+//      code, design, research, data/budget analysis, plan...),
+//   5. validates the deliverable + office files; if QA finds an error, the
+//      owning agent fixes it (fixWork) and QA re-checks until clean.
 //
-// Everything runs locally/offline in the browser — no API key needed.
-// To plug a hosted LLM later, replace generateOutput() with an async call
-// and keep classifyTask()/buildPlan() as the routing layer.
+// This office is completely standalone — it has nothing to do with any
+// school data. Its "workspace" is a small object ({ officeName, documents })
+// that the UI persists in the browser. Everything runs locally/offline;
+// no API key needed. To plug a hosted LLM later, replace generateOutput()
+// with an async call and keep classifyTask()/buildPlan() as routing.
 // ---------------------------------------------------------------------------
 
-import { classLabel, feeSummary, grade, resultSummary, todayStr, dayName } from './domain.mjs';
+import { todayStr } from './domain.mjs';
 
 export const AGENTS = [
   {
@@ -42,35 +45,35 @@ export const AGENTS = [
   {
     id: 'designer', name: 'Sana Design', role: 'Designer', avatar: '🎨',
     color: '#ec4899', desk: 'Desk 3',
-    skills: ['Poster', 'Banner', 'Layout'],
+    skills: ['Poster', 'Presentation', 'Social designs'],
     line: 'Main design aur sundar layout banati hoon.',
     home: { x: 61, y: 30 },
   },
   {
     id: 'writer', name: 'Kabir Writer', role: 'Writer', avatar: '✍️',
     color: '#f59e0b', desk: 'Desk 4',
-    skills: ['Notice', 'Letter', 'Drafting'],
-    line: 'Main notice, letter aur report likhta hoon.',
+    skills: ['Email', 'Letter', 'Documents'],
+    line: 'Main email, letter aur document likhta hoon.',
     home: { x: 85, y: 30 },
   },
   {
     id: 'data', name: 'Tara Data', role: 'Data Analyst', avatar: '📊',
     color: '#3b82f6', desk: 'Desk 5',
-    skills: ['Fees hisaab', 'Reports', 'Analysis'],
-    line: 'Main school ke data se hisaab nikaalti hoon.',
+    skills: ['Excel/Sheets', 'Budget hisaab', 'Reports'],
+    line: 'Main numbers se hisaab aur report nikaalti hoon.',
     home: { x: 13, y: 60 },
   },
   {
-    id: 'ops', name: 'Rohit School Ops', role: 'School Operations', avatar: '🏫',
+    id: 'ops', name: 'Rohit Coordinator', role: 'Office Coordinator', avatar: '🗂️',
     color: '#f97316', desk: 'Desk 6',
-    skills: ['Timetable', 'Leaves', 'Records'],
-    line: 'Main school ke roz ke kaam sambhalta hoon.',
+    skills: ['Schedule', 'Files', 'Task tracking'],
+    line: 'Main office ke tasks aur files sambhalta hoon.',
     home: { x: 37, y: 60 },
   },
   {
     id: 'qa', name: 'Inspector QA', role: 'Quality Check', avatar: '🔎',
     color: '#e11d48', desk: 'Desk 7',
-    skills: ['Review', 'Galti check', 'Format'],
+    skills: ['Review', 'Galti check', 'Error fix'],
     line: 'Kaam tabhi pass hoga jab main check kar lu.',
     home: { x: 61, y: 60 },
   },
@@ -101,67 +104,56 @@ export function besideLead(leadId, slot = 0) {
 
 const RULES = [
   {
-    category: 'fees', label: 'Fees Report', leadId: 'data', supporterIds: ['ops', 'writer'],
-    keys: ['fee', 'fees', 'paisa', 'payment', 'pending fee', 'bakaya', 'hisaab', 'collection', 'dues'],
-    leadTitle: 'Fees ka hisaab nikala',
+    category: 'email', label: 'Email / Message', leadId: 'writer', supporterIds: ['researcher', 'designer'],
+    keys: ['email', 'e-mail', 'mail likho', 'mail bhejo', 'whatsapp', 'message likho', 'inbox'],
+    leadTitle: 'Email ka draft taiyaar kiya',
   },
   {
-    category: 'attendance', label: 'Attendance Summary', leadId: 'data', supporterIds: ['ops', 'researcher'],
-    keys: ['attendance', 'haazri', 'hazri', 'present', 'absent', 'upyasthiti'],
-    leadTitle: 'Attendance ka analysis kiya',
+    category: 'presentation', label: 'Presentation', leadId: 'designer', supporterIds: ['writer', 'researcher'],
+    keys: ['presentation', 'ppt', 'slides', 'slide', 'pitch', 'powerpoint'],
+    leadTitle: 'Presentation ke slides banaye',
   },
   {
-    category: 'exams', label: 'Exam / Result Analysis', leadId: 'data', supporterIds: ['researcher', 'writer'],
-    keys: ['exam', 'marks', 'result', 'report card', 'pariksha', 'percentage', 'topper'],
-    leadTitle: 'Results ka analysis kiya',
+    category: 'planning', label: 'Plan / Meeting', leadId: 'ops', supporterIds: ['manager', 'data'],
+    keys: ['meeting', 'agenda', 'schedule', 'roadmap', 'project plan', 'plan banao', 'calendar', 'timeline', 'to-do', 'todo list'],
+    leadTitle: 'Plan aur agenda taiyaar kiya',
   },
   {
-    category: 'timetable', label: 'Timetable Check', leadId: 'ops', supporterIds: ['data', 'researcher'],
-    keys: ['timetable', 'time table', 'schedule', 'period', 'class routine'],
-    leadTitle: "Aaj ka timetable check kiya",
-  },
-  {
-    category: 'leaves', label: 'Leave Requests', leadId: 'ops', supporterIds: ['data', 'writer'],
-    keys: ['leave', 'chhutti', 'chutti', 'application'],
-    leadTitle: 'Leave requests ki list banayi',
-  },
-  {
-    category: 'notice', label: 'Notice / Writing', leadId: 'writer', supporterIds: ['researcher', 'designer'],
-    keys: ['notice', 'likho', 'likh', 'letter', 'draft', 'circular', 'ghoshna', 'patra', 'essay', 'speech'],
-    leadTitle: 'Draft taiyaar kiya',
+    category: 'data', label: 'Data / Budget', leadId: 'data', supporterIds: ['researcher', 'writer'],
+    keys: ['excel', 'sheet', 'budget', 'kharcha', 'expense', 'hisaab', 'chart', 'data analysis', 'spreadsheets', 'spreadsheet'],
+    leadTitle: 'Numbers ka hisaab nikala',
   },
   {
     category: 'code', label: 'Coding Task', leadId: 'coder', supporterIds: ['researcher', 'designer'],
-    keys: ['code', 'website', 'web site', 'app', 'bug', 'program', 'software', 'script', 'python', 'html', 'javascript', 'calculator banao', 'bana do program'],
+    keys: ['code', 'website', 'web site', 'app', 'bug', 'program', 'software', 'script', 'python', 'html', 'javascript'],
     leadTitle: 'Code / technical plan banaya',
   },
   {
-    category: 'design', label: 'Design Task', leadId: 'designer', supporterIds: ['writer', 'researcher'],
-    keys: ['poster', 'design', 'banner', 'logo', 'photo', 'flyer', 'pamplet', 'pamphlet'],
-    leadTitle: 'Design ka plan taiyaar kiya',
+    category: 'design', label: 'Design / Social Post', leadId: 'designer', supporterIds: ['writer', 'researcher'],
+    keys: ['poster', 'design', 'banner', 'logo', 'flyer', 'pamphlet', 'thumbnail', 'social media', 'instagram', 'linkedin', 'caption', 'post banao'],
+    leadTitle: 'Design aur post copy taiyaar ki',
   },
   {
-    category: 'people', label: 'Students / Teachers', leadId: 'ops', supporterIds: ['data', 'researcher'],
-    keys: ['student list', 'teacher list', 'students kaun', 'teachers kaun', 'kitne student', 'kitne teacher', 'total student', 'total teacher'],
-    leadTitle: 'School ki soochi banayi',
+    category: 'document', label: 'Document / Letter', leadId: 'writer', supporterIds: ['researcher', 'ops'],
+    keys: ['letter', 'application', 'resume', 'biodata', 'draft', 'document', 'likho', 'likh do', 'notice', 'circular', 'essay', 'speech likho'],
+    leadTitle: 'Document ka draft taiyaar kiya',
   },
   {
     category: 'research', label: 'Research / Samjhana', leadId: 'researcher', supporterIds: ['writer', 'data'],
-    keys: ['research', 'khojo', 'khoj', 'kya hai', 'samjhao', 'explain', 'information', 'jaankari', 'batao kaise', 'meaning'],
+    keys: ['research', 'khojo', 'khoj', 'kya hai', 'samjhao', 'explain', 'information', 'jaankari', 'meaning', 'kaise kaam karta'],
     leadTitle: 'Research karke samjhaya',
   },
   {
-    category: 'report', label: 'Report / Data', leadId: 'data', supporterIds: ['researcher', 'writer'],
-    keys: ['report', 'data', 'summary', 'analysis', 'vivran', 'biodata'],
+    category: 'report', label: 'Report / Summary', leadId: 'data', supporterIds: ['researcher', 'writer'],
+    keys: ['report', 'summary', 'analysis', 'vivran', 'survey', 'review likho'],
     leadTitle: 'Report taiyaar ki',
   },
 ];
 
 export function classifyTask(text) {
   const t = ` ${(text || '').toLowerCase()} `;
-  // Score every rule by how many of its keywords appear, so e.g.
-  // "fee calculator website code" goes to the coder (code+website) and not
-  // to fees (only "fee"), while "pending fees report" still goes to data.
+  // Score every rule by how many keywords appear, so the most specific
+  // category wins (e.g. "budget report email ..." picks the strongest match).
   let best = null;
   let bestScore = 0;
   for (const rule of RULES) {
@@ -172,6 +164,8 @@ export function classifyTask(text) {
     }
   }
   if (best) {
+    // supporter must never be the manager-as-supporter in a confusing way:
+    // planning uses manager as a supporter — fine, he is free after planning.
     return {
       category: best.category,
       label: best.label,
@@ -181,7 +175,7 @@ export function classifyTask(text) {
     };
   }
   return {
-    category: 'general', label: 'General Task', leadId: 'manager',
+    category: 'general', label: 'General Office Task', leadId: 'manager',
     supporterIds: ['researcher', 'writer'],
     reason: 'Ye general kaam hai — Boss khud lead karke team se karwayenge.',
   };
@@ -191,9 +185,9 @@ export function classifyTask(text) {
 
 const SUPPORT_TITLE = {
   researcher: 'Jaankari ikattha ki',
-  data: 'School records / data check kiya',
+  data: 'Numbers / data check kiya',
   writer: 'Likhaai me madad ki',
-  ops: 'School records check kiye',
+  ops: 'Tasks aur files check kiye',
   designer: 'Design / format me madad ki',
   coder: 'Technical hissa banaya',
   qa: 'Review me madad ki',
@@ -231,346 +225,391 @@ export function buildPlan(task, classification) {
     },
     {
       id: 'review', agentId: 'qa', kind: 'review',
-      title: 'Quality check kiya',
-      detail: 'Inspector QA ne galti, format aur completeness check ki.',
+      title: 'Quality check aur error fix',
+      detail: 'Inspector QA kaam check karega; galti milegi to agent fix karke dobara check hoga.',
     },
     {
       id: 'deliver', agentId: 'manager', kind: 'deliver',
-      title: 'Final report deliver ki',
-      detail: 'Team ka taiyaar kaam aapke saamne pesh hai.',
+      title: 'Final kaam deliver kiya',
+      detail: 'Team ka taiyaar kaam aapke saamne pesh hai aur office library me save hoga.',
     },
+  ];
+}
+
+// ------------------------------------------------- agents talking to each other
+// Before work starts, the team discusses the task among themselves.
+
+export function buildDialogue(task, classification) {
+  const cls = classification || classifyTask(task);
+  const L = (fromRole, toRole, text) => {
+    const resolve = (r) => (r === 'manager' ? 'manager'
+      : r === 'lead' ? cls.leadId
+        : r === 'sup1' ? cls.supporterIds[0]
+          : cls.supporterIds[1]);
+    return { fromId: resolve(fromRole), toId: resolve(toRole), text };
+  };
+
+  const T = {
+    email: [
+      L('manager', 'lead', 'Email ka subject saaf aur chhota rakho — padhne wala pehli line me samajh jaye kaam kya hai.'),
+      L('lead', 'sup1', 'Meera, tone kaisa rakhoon — formal ya friendly?'),
+      L('sup1', 'lead', 'Isse formal hi rakho, par aakhir me ek friendly line jod dena.'),
+      L('lead', 'sup2', 'Sana, koi design element chahiye to batao, warna text hi saaf rakhoonga.'),
+      L('sup2', 'lead', 'Text hi theek rahega, bas heading bold rakhna.'),
+    ],
+    presentation: [
+      L('manager', 'lead', 'Slides kam aur saaf rakho — har slide me ek baat, zyada text nahi.'),
+      L('lead', 'sup1', 'Kabir, har slide ki headline pakadne wali likh do.'),
+      L('sup1', 'lead', 'Ho gaya, headline aur points ready hain — tum design lagao.'),
+      L('lead', 'sup2', 'Meera, koi zaroori jaankari miss na ho, ek baar dekh lena.'),
+      L('sup2', 'lead', 'Check kar liya maine, sab points aa gaye hain.'),
+    ],
+    planning: [
+      L('manager', 'lead', 'Plan aisa banao jisme har kaam ka owner aur time saaf dikhe.'),
+      L('lead', 'sup1', 'Numbers wala hissa aap dekh lena, main schedule banata hoon.'),
+      L('sup1', 'lead', 'Theek hai, main budget/time ka andaza jod dunga.'),
+      L('lead', 'sup2', 'Aur aakhir me risks wala hissa bhi rakho.'),
+      L('sup2', 'lead', 'Rakha hai, maine soch rakha hai kya likhna hai.'),
+    ],
+    data: [
+      L('manager', 'lead', 'Numbers ka hisaab bilkul saaf chahiye — total, kharcha aur bachat alag-alag.'),
+      L('lead', 'sup1', 'Meera, pehle saare numbers task se nikaal kar lao.'),
+      L('sup1', 'lead', 'Nikaal liye hain. Ab tum ganana karo, main cross-check karungi.'),
+      L('lead', 'sup2', 'Kabir, aakhir me salah wala note jod dena.'),
+      L('sup2', 'lead', 'Pakka, main format saaf rakhunga.'),
+    ],
+    code: [
+      L('manager', 'lead', 'Chalta-hua code chahiye — samjhaya hua, taaki khud run kiya ja sake.'),
+      L('lead', 'sup1', 'Meera, sahi aur aasan tareeka kaunsa rahega iske liye?'),
+      L('sup1', 'lead', 'Maine dekha — sabse aasan approach wahi hai jo tum soch rahe ho.'),
+      L('lead', 'sup2', 'Sana, interface par dhyaan dena.'),
+      L('sup2', 'lead', 'Pakka, layout bilkul saaf rakhungi.'),
+    ],
+    design: [
+      L('manager', 'lead', 'Design aisa banao ki door se padha jaye — title bada, rang saaf.'),
+      L('lead', 'sup1', 'Kabir, text chhota aur pakadne wala rakho.'),
+      L('sup1', 'lead', 'Headline taiyaar hai, tum design me fit karo.'),
+      L('lead', 'sup2', 'Meera, details sahi hain ya nahi confirm kar do.'),
+      L('sup2', 'lead', 'Details confirm hain, bhej di hain maine.'),
+    ],
+    document: [
+      L('manager', 'lead', 'Document saaf likho — title upar, date sahi, aakhir me signature.'),
+      L('lead', 'sup1', 'Meera, pehle batao koi zaroori jaankari miss to nahi ho rahi?'),
+      L('sup1', 'lead', 'Maine check kiya, details clear hain. Tum draft banao.'),
+      L('lead', 'sup2', 'Rohit, file ka naam saaf rakhna jab save karo.'),
+      L('sup2', 'lead', 'Bilkul, library me sahi naam se jayegi.'),
+    ],
+    research: [
+      L('manager', 'lead', 'Is sawal ka sahi aur aasan jawab khoj kar lao.'),
+      L('lead', 'sup1', 'Kabir, jawab aasan bhasha me likhna hoga.'),
+      L('sup1', 'lead', 'Main points bana raha hoon, tum jaankari bharo.'),
+      L('lead', 'sup2', 'Tara, jahan numbers kaam aayein wahan jod dena.'),
+      L('sup2', 'lead', 'Done, numbers de diye maine.'),
+    ],
+    report: [
+      L('manager', 'lead', 'Report me summary pehle, phir details, aakhir me salah — is order me.'),
+      L('lead', 'sup1', 'Meera, pehle sahi jaankari ikattha karo.'),
+      L('sup1', 'lead', 'Jaankari ready hai, ab tum report banao.'),
+      L('lead', 'sup2', 'Kabir, format saaf rakhna.'),
+      L('sup2', 'lead', 'Ho jayega.'),
+    ],
+  };
+
+  if (T[cls.category]) return T[cls.category];
+
+  return [
+    L('manager', 'sup1', 'Ye naya kaam hai. Pehle iski sahi jaankari ikattha karo.'),
+    L('sup1', 'sup2', 'Kabir, jaankari milte hi tum draft shuru kar dena.'),
+    L('sup2', 'sup1', 'Theek hai, main outline bana leta hoon.'),
+    L('sup1', 'manager', 'Boss, jaankari ready hai — team kaam shuru kar sakti hai.'),
   ];
 }
 
 // -------------------------------------------------------------- generators
 
+const officeNameOf = (office) => office?.officeName || 'Mera Virtual Office';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-function schoolName(db) {
-  return db?.settings?.schoolName || 'Sunrise Public School';
-}
-
-function classOf(db, classId) {
-  const cls = (db?.classes || []).find((c) => c.id === classId);
-  return cls ? classLabel(cls) : '—';
-}
-
-function studentName(db, id) {
-  return (db?.students || []).find((s) => s.id === id)?.name || id;
-}
-
-function teacherName(db, id) {
-  return (db?.teachers || []).find((t) => t.id === id)?.name || id;
-}
-
-/** Remove command words so a task like "Winter vacation ka notice likho" -> topic. */
+/** Remove command words so a task like "Client ko email likho" -> topic. */
 export function extractTopic(task) {
   let t = String(task || '').trim().replace(/\s+/g, ' ');
   t = t
     .replace(/^(ek|please|pls|agent|team|boss)[\s,—-]*/i, '')
-    .replace(/\b(ka|ki|ke|par|pe|about|on)\s+(notice|letter|draft|poster|banner|report|code|summary)\b/gi, ' $2 ')
-    .replace(/\b(notice|letter|draft|poster|banner|report|summary)\s+(likho|likh|banao|bana|do|taiyaar karo|bana do)\b/gi, '')
-    .replace(/\b(likho|likh|banao|bana do|bana|do|karo|taiyaar karo|chahiye|mujhe|mera|ke liye|ka design|design karo)\b/gi, ' ')
+    .replace(/\b(ka|ki|ke|par|pe|about|on)\s+(email|letter|draft|poster|banner|report|presentation|resume|application|message)\b/gi, ' $2 ')
+    .replace(/\b(email|letter|draft|poster|banner|report|presentation|resume|application|message|notice)\s+(likho|likh|banao|bana|do|bhejo|taiyaar karo|bana do)\b/gi, '')
+    .replace(/\b(likho|likh|banao|bana do|bana|do|karo|taiyaar karo|bhejo|chahiye|mujhe|mera|ke liye|ka design|design karo)\b/gi, ' ')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,—-]+|[\s,—-]+$/g, '')
+    .replace(/\s+(email|letter|presentation|poster|report|resume|application|message)$/i, '')
     .trim();
-  return t ? t[0].toUpperCase() + t.slice(1) : 'School Notice';
+  return t ? t[0].toUpperCase() + t.slice(1) : 'Office kaam';
 }
 
-function feesOutput(task, db) {
-  const fees = db?.fees || [];
-  const sum = feeSummary(fees);
-  const unpaid = fees
-    .filter((f) => f.status !== 'paid')
-    .sort((a, b) => b.amount - a.amount);
-
-  const perClass = {};
-  unpaid.forEach((f) => {
-    const sid = (db.students || []).find((s) => s.id === f.studentId);
-    const label = sid ? classOf(db, sid.classId) : '—';
-    perClass[label] = (perClass[label] || 0) + Number(f.amount || 0);
-  });
-  const classLines = Object.entries(perClass)
-    .sort((a, b) => b[1] - a[1])
-    .map(([c, amt]) => `• Class ${c}: ${inr(amt)} pending`)
-    .join('\n');
-
-  const topLines = unpaid.slice(0, 10).map((f, i) => {
-    const sid = (db.students || []).find((s) => s.id === f.studentId);
-    return `${i + 1}. ${studentName(db, f.studentId)} (${sid ? classOf(db, sid.classId) : '—'}) — ${f.title}: ${inr(f.amount)} (due ${f.dueDate})`;
-  }).join('\n');
-
-  return `# Pending Fees Report
-School: ${schoolName(db)} | Date: ${todayStr()}
-
-## Kul Hisaab
-• Total fees (saal): ${inr(sum.total)}
-• Vasool hui fees: ${inr(sum.paid)}
-• Abhi pending (bakaya): ${inr(sum.due)}
-• Pending payments ki sankhya: ${sum.pendingCount}
-
-## Class-wise Pending
-${classLines || '• Koi pending nahi hai. 🎉'}
-
-## Sabse Bade Pending Cases (Top 10)
-${topLines || '• Sab fees paid hain.'}
-
-## Suggested Next Step (Tara Data)
-1. Upar wale parents ko reminder message bhejo.
-2. Office me cash/UPI se payment lene ki vyavastha rakho.
-3. Har hafte ye report dobara chala kar dekho — pending ghat raha hai ya nahi.
-
----
-Task tha: "${task}"
-Agent Team: Tara Data (lead) + Rohit Ops + Kabir Writer (support) | QA checked ✅`;
+function footer(task, teamLine, office) {
+  return `\n---\nOffice: ${officeNameOf(office)} | Task tha: "${task}"\nAgent Team: ${teamLine} | QA checked ✅`;
 }
 
-function attendanceOutput(task, db) {
-  const att = db?.attendance || [];
-  const dates = [...new Set(att.map((a) => a.date))].sort();
-  const latest = dates[dates.length - 1];
-
-  const counts = {};
-  att.forEach((a) => {
-    Object.entries(a.records || {}).forEach(([sid, v]) => {
-      counts[sid] = counts[sid] || { p: 0, t: 0 };
-      counts[sid].t += 1;
-      if (v === 'P') counts[sid].p += 1;
-    });
-  });
-  const low = Object.entries(counts)
-    .map(([sid, c]) => ({ sid, pct: c.t ? Math.round((c.p / c.t) * 100) : 0, t: c.t }))
-    .filter((x) => x.t >= 5 && x.pct < 85)
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 10);
-
-  const latestRows = att.filter((a) => a.date === latest);
-  let present = 0; let total = 0; let absent = 0; let leave = 0;
-  latestRows.forEach((a) => Object.values(a.records).forEach((v) => {
-    total += 1;
-    if (v === 'P') present += 1; else if (v === 'A') absent += 1; else leave += 1;
-  }));
-  const pct = total ? Math.round((present / total) * 100) : 0;
-
-  const lowLines = low.map((x, i) => {
-    const s = (db.students || []).find((st) => st.id === x.sid);
-    return `${i + 1}. ${studentName(db, x.sid)} (${s ? classOf(db, s.classId) : '—'}) — ${x.pct}% attendance`;
-  }).join('\n');
-
-  return `# Attendance Summary
-School: ${schoolName(db)} | Report date: ${todayStr()}
-
-## Sabse Recent Din (${latest || 'no record'})
-• Present: ${present}
-• Absent: ${absent}
-• Leave: ${leave}
-• Attendance %: ${pct}% ${pct >= 90 ? '✅ Badhiya' : '⚠️ Dhyaan dena hoga'}
-
-## Kul Record
-• Marked dinon ki sankhya: ${dates.length}
-• Kul students: ${(db?.students || []).length}
-
-## Kam Attendance Wale Students (<85%, dhyaan dein)
-${lowLines || '• Kisi ki bhi attendance 85% se kam nahi hai. 🎉'}
-
-## Suggested Next Step (Tara Data)
-1. Kam attendance wale students ke parents ko call karo.
-2. Roz subah attendance time par mark karo taaki report sahi bane.
-
----
-Task tha: "${task}"
-Agent Team: Tara Data (lead) + Rohit Ops + Meera Research (support) | QA checked ✅`;
-}
-
-function examsOutput(task, db) {
-  const marks = db?.marks || [];
-  const exam = (db?.exams || [])[0];
-  const byStudent = {};
-  marks.filter((m) => !exam || m.examId === exam.id).forEach((m) => {
-    (byStudent[m.studentId] = byStudent[m.studentId] || []).push(m);
-  });
-  const ranked = Object.entries(byStudent)
-    .map(([sid, ms]) => ({ sid, ...resultSummary(ms) }))
-    .sort((a, b) => b.pct - a.pct);
-
-  const subjAvg = {};
-  marks.forEach((m) => {
-    const subj = (db.subjects || []).find((s) => s.id === m.subjectId);
-    const name = subj ? subj.name : m.subjectId;
-    subjAvg[name] = subjAvg[name] || { total: 0, count: 0 };
-    subjAvg[name].total += Number(m.score || 0);
-    subjAvg[name].count += 1;
-  });
-  const subjLines = Object.entries(subjAvg)
-    .map(([n, v]) => `• ${n}: ausat ${Math.round(v.total / Math.max(1, v.count))}/100`)
-    .sort()
-    .join('\n');
-
-  const top = ranked.slice(0, 5).map((r, i) => {
-    const s = (db.students || []).find((x) => x.id === r.sid);
-    return `${i + 1}. ${studentName(db, r.sid)} (${s ? classOf(db, s.classId) : '—'}) — ${r.pct}% (Grade ${r.grade})`;
-  }).join('\n');
-  const bottom = ranked.slice(-5).reverse().map((r) => {
-    const s = (db.students || []).find((x) => x.id === r.sid);
-    return `• ${studentName(db, r.sid)} (${s ? classOf(db, s.classId) : '—'}) — ${r.pct}% (Grade ${r.grade})`;
-  }).join('\n');
-
-  return `# Exam / Result Analysis
-School: ${schoolName(db)} | Exam: ${exam ? exam.name : 'Latest Exam'}
-
-## Top 5 Students 🏆
-${top || '• Marks abhi enter nahi hue.'}
-
-## Dhyaan Dene Wale Students (Bottom 5)
-${bottom || '• Data available nahi hai.'}
-
-## Subject-wise Ausat Marks
-${subjLines || '• Subject data nahi mila.'}
-
-## Suggested Next Step (Tara Data)
-1. Bottom students ke liye extra classes / revision plan banao.
-2. Subject jiska ausat sabse kam hai, uske teacher se strategy discuss karo.
-3. Top students ko assembly me sammanit karo — motivation badhega.
-
----
-Task tha: "${task}"
-Agent Team: Tara Data (lead) + Meera Research + Kabir Writer (support) | QA checked ✅`;
-}
-
-function timetableOutput(task, db) {
-  const today = dayName(new Date());
-  const day = today === 'Sun' ? 'Mon' : today;
-  const rows = (db?.timetable || [])
-    .filter((r) => r.day === day)
-    .sort((a, b) => Number(a.period) - Number(b.period));
-
-  const lines = rows.map((r) => {
-    const subj = (db.subjects || []).find((s) => s.id === r.subjectId)?.name || r.subjectId;
-    return `• Period ${r.period}: Class ${classOf(db, r.classId)} — ${subj} (${teacherName(db, r.teacherId)})`;
-  }).join('\n');
-
-  // conflict check: same teacher, same day+period, more than once
-  const seen = new Map(); let conflicts = 0;
-  (db?.timetable || []).forEach((r) => {
-    const key = `${r.teacherId}|${r.day}|${r.period}`;
-    if (seen.has(key)) conflicts += 1;
-    seen.set(key, true);
-  });
-
-  return `# Aaj Ka Timetable (${day})
-School: ${schoolName(db)} | Date: ${todayStr()}${today === 'Sun' ? ' (Sunday hai, isliye Monday ka plan dikhaya hai)' : ''}
-
-${lines || '• Aaj ke liye timetable enter nahi hai.'}
-
-## Conflict Check (Rohit School Ops)
-• Teacher double-booking conflicts: ${conflicts} ${conflicts === 0 ? '✅ Koi conflict nahi' : '⚠️ Conflict mila — Timetable page par fix karo'}
-
----
-Task tha: "${task}"
-Agent Team: Rohit Ops (lead) + Tara Data + Meera Research (support) | QA checked ✅`;
-}
-
-function leavesOutput(task, db) {
-  const leaves = db?.leaves || [];
-  const pending = leaves.filter((l) => l.status === 'pending');
-  const nameFor = (l) => (l.type === 'teacher'
-    ? teacherName(db, l.refId)
-    : studentName(db, l.refId));
-
-  const lines = pending.map((l, i) =>
-    `${i + 1}. ${nameFor(l)} (${l.type}) — ${l.from} se ${l.to}: "${l.reason}"`).join('\n');
-
-  return `# Pending Leave Requests
-School: ${schoolName(db)} | Date: ${todayStr()}
-
-• Kul leave applications: ${leaves.length}
-• Pending (decision baki): ${pending.length}
-• Approved: ${leaves.filter((l) => l.status === 'approved').length}
-
-## Pending List
-${lines || '• Koi pending leave nahi hai. 🎉'}
-
-## Suggested Next Step (Rohit Ops)
-1. Leaves page par jaakar har request Approve/Reject karo.
-2. Teacher ki leave par uske periods ke liye dusra teacher set karo.
-
----
-Task tha: "${task}"
-Agent Team: Rohit Ops (lead) + Tara Data + Kabir Writer (support) | QA checked ✅`;
-}
-
-function peopleOutput(task, db) {
-  const students = db?.students || [];
-  const teachers = db?.teachers || [];
-  const classes = db?.classes || [];
-  const classLines = classes.map((c) => {
-    const n = students.filter((s) => s.classId === c.id).length;
-    return `• Class ${classLabel(c)}: ${n} students`;
-  }).join('\n');
-  const teacherLines = teachers.map((t) =>
-    `• ${t.name} — ${t.subject}`).join('\n');
-
-  return `# School Ki Soochi
-School: ${schoolName(db)} | Session: ${db?.settings?.session || '—'}
-
-• Kul Students: ${students.length}
-• Kul Teachers: ${teachers.length}
-• Kul Classes: ${classes.length}
-
-## Class-wise Students
-${classLines || '• Data nahi mila.'}
-
-## Teachers
-${teacherLines || '• Data nahi mila.'}
-
----
-Task tha: "${task}"
-Agent Team: Rohit Ops (lead) + Tara Data + Meera Research (support) | QA checked ✅`;
-}
-
-function noticeOutput(task, db) {
+function emailOutput(task, office) {
   const topic = extractTopic(task);
-  const title = topic.toLowerCase().includes('notice') ? topic : `Notice — ${topic}`;
-  const body = `${topic} ke sambandh me sabhi students, teachers aur parents ko suchit kiya jaata hai ki is vishay par dhyaan dein aur diye gaye nirdeshon ka palan karein.
+  return `# Email — ${topic}
+Subject: ${topic} — update aur jaankari
 
-Vivaran:
-• Vishay: ${topic}
-• Labharthi: Sabhi students / teachers / parents
-• Sampark: School office — ${db?.settings?.phone || ''} | ${db?.settings?.email || ''}
-• Kripya is suchna ko gambhirta se lein aur samay par aavashyak kaaryavaahi karein.
+Namaste,
 
-Aapke sahyog ke liye dhanyavaad.`;
+Aapko ye email "${topic}" ke sambandh me bheja ja raha hai. Hamari team is vishay par kaam kar rahi hai aur chahti hai ki aapko har kadam ki saaf jaankari mile.
 
-  return {
-    title: `✍️ Notice Draft — ${topic}`,
-    noticeTitle: title,
-    text: `# ${title}
-${schoolName(db)}
-Date: ${todayStr()}
-Ref: Office/Notice/${todayStr()}
+Mukhya baatein:
+• Kaam samay par aur sahi tareeke se hoga.
+• Koi sawal ho to is email ka jawab dekar pooch sakte hain.
+• Aakhiri update jald hi bhej di jayegi.
 
-${body}
+Aapke sahyog ke liye dhanyavaad. Hamari team hamesha aapki madad ke liye taiyaar hai.
 
-— Principal
-${schoolName(db)}`,
-    body,
-  };
+${footer(task, 'Kabir Writer (lead) + Meera Research + Sana Design (support)', office)}
+
+Dhanyavaad,
+Team ${officeNameOf(office)}`;
 }
 
-function codeOutput(task) {
+function documentOutput(task, office) {
+  const topic = extractTopic(task);
+  const isResume = /resume|cv|biodata/i.test(task);
+  if (isResume) {
+    return `# Resume — ${topic}
+Date: ${todayStr()}
+
+## Sankshipt Parichay
+Mera naam aur pad yahan aap apne hisaab se likh sakte hain. Main apne kaam me imaandar, mehnati aur team ke saath achhe se kaam karne wala hoon.
+
+## Kaushal (Skills)
+• Apne mukhya skills yahan bullet me likho — jaise computer, likhaai, ya koi hunar.
+• Dusra skill — jo kaam aap sabse achhe se kar sakte ho.
+• Teesra skill — seekhne ki aadat aur samay ki pabandi.
+
+## Anubhav
+• Pehle kahan aur kya kaam kiya, saal ke saath likho.
+• Wahan kya achha parinaam mila, ek line me likho.
+
+## Sampark
+• Phone aur email likho taaki sampark aasan ho.
+• Sheher ka naam likho.
+
+${footer(task, 'Kabir Writer (lead) + Meera Research + Rohit Coordinator (support)', office)}`;
+  }
+  return `# ${topic}
+${officeNameOf(office)}
+Date: ${todayStr()}
+
+## Vishay
+${topic} ke sambandh me ye document taiyaar kiya gaya hai taaki baat saaf-saaf sab ke saamne rahe.
+
+## Sharir (Mukhya Baat)
+${topic} par dhyaan dena zaroori hai. Is document me mukhya baatein saaf tareeke se likhi gayi hain — kaam kya hai, kab tak hoga, aur iske liye kya-kya chahiye hoga. Har vyakti apni zimmedari samajh kar usi hisaab se kaam kare to parinaam achha milega.
+
+## Aakhiri Baat
+Upar di gayi jaankari ke aadhaar par aage badha ja sakta hai. Koi sawal ho to team se pooch sakte hain — madad ke liye hum yahin hain.
+
+${footer(task, 'Kabir Writer (lead) + Meera Research + Rohit Coordinator (support)', office)}
+
+Dhanyavaad,
+Team ${officeNameOf(office)}`;
+}
+
+function parseNumbers(task) {
+  const text = String(task || '');
+  const all = (text.match(/\d[\d,]*(?:\.\d+)?/g) || [])
+    .map((n) => Number(n.replace(/,/g, '')))
+    .filter((n) => Number.isFinite(n));
+  const near = (words) => {
+    const m = text.toLowerCase().match(new RegExp(`(?:${words}|₹|rs\\.?)\\s*[:\\-]?\\s*₹?\\s*(\\d[\\d,]*(?:\\.\\d+)?)`, 'i'));
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  };
+  const budget = near('budget|bajat');
+  const spent = near('kharcha|kharch|expense|spent');
+  const percents = (text.match(/\d+(?:\.\d+)?\s*%/g) || []).map((p) => p.trim());
+  let b = budget;
+  let s = spent;
+  if (b === null && s === null && all.length >= 2) { b = Math.max(...all); s = Math.min(...all); }
+  else if (b === null && all.length) { b = all[0]; }
+  else if (s === null && all.length > 1) { s = all.find((n) => n !== b) ?? null; }
+  return { budget: b, spent: s, all, percents };
+}
+
+function dataOutput(task, office) {
+  const topic = extractTopic(task);
+  const { budget, spent, percents } = parseNumbers(task);
+  let calc = '';
+  if (budget !== null && spent !== null && budget > 0) {
+    const left = budget - spent;
+    const pctUsed = Math.round((spent / budget) * 100);
+    calc = `## Ganana (Tara Data)
+• Kul budget: ${inr(budget)}
+• Kharcha hua: ${inr(spent)}
+• Bachat (budget − kharcha): ${inr(left)} ${left >= 0 ? '✅ budget ke andar' : '⚠️ budget se zyada kharcha!'}
+• Budget ka istemal: ${pctUsed}%${percents.length ? `\n• Task me diye gaye percentage: ${percents.join(', ')}` : ''}`;
+  } else if (budget !== null) {
+    calc = `## Ganana (Tara Data)
+• Kul budget: ${inr(budget)}
+• Kharcha wala number task me nahi mila — number bhejoge to bachat aur % nikaal dungi.`;
+  } else {
+    calc = `## Ganana (Tara Data)
+Task me koi number nahi mila, isliye formula taiyaar hai:
+• Bachat = Kul Budget − Kul Kharcha
+• Istemal % = (Kharcha ÷ Budget) × 100
+Numbers bhej do — main turant hisaab nikaal dungi.`;
+  }
+
+  return `# Data / Budget Hisaab — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+${calc}
+
+## Mukhya Baatein
+• Numbers ko pehle saaf list me rakho, phir ganana karo — galti ki gunjaish kam hoti hai.
+• Har kharche ka kaaran ek line me likho taaki baad me samajh aaye paisa kahan gaya.
+• Hafte me ek baar hisaab dubara dekho, chhoti galtiyan wahi pakad me aa jayengi.
+
+## Salah (Tara Data)
+1. Bada kharcha karne se pehle socho — kya ye zaroori hai?
+2. Budget ko hisso me baanto (jaise 50% zaroori, 30% kaam, 20% bachat) — follow karna aasan hoga.
+3. Har mahine ke numbers ek file me save rakho, trend saaf dikhega.
+
+${footer(task, 'Tara Data (lead) + Meera Research + Kabir Writer (support)', office)}`;
+}
+
+function reportOutput(task, office) {
+  const topic = extractTopic(task);
+  const { budget, spent } = parseNumbers(task);
+  const numLine = budget !== null
+    ? `\n• Task me mile numbers: budget ${inr(budget)}${spent !== null ? `, kharcha ${inr(spent)}, bachat ${inr(budget - spent)}` : ''}.`
+    : '';
+  return `# Report — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+## Summary (Sankshipt Jaankari)
+"${topic}" par team ne jaankari ikattha karke ye report taiyaar ki hai. Neeche mukhya baatein saaf-saaf di gayi hain taaki nirnay lena aasan ho.${numLine}
+
+## Mukhya Points
+• Kaam kya hai aur kis ke liye hai — pehle ye saaf karo.
+• Ab tak kya hua hai — sachhi sthiti ek line me.
+• Aage kya karna hai — kadam-dar-kadam list.
+• Samay aur laagat ka andaza — pehle se soch rakho.
+
+## Salah (Tara Data)
+1. Chhote kadam se shuru karo, har kadam ka parinaam dekho.
+2. Jo kaam rukta dikhe, uski wajah pehchano aur madad maango.
+3. Har hafte progress dekho — report ko file me save rakho.
+
+${footer(task, 'Tara Data (lead) + Meera Research + Kabir Writer (support)', office)}`;
+}
+
+function presentationOutput(task, office) {
+  const topic = extractTopic(task);
+  return `# Presentation — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+## Slide 1: Swagat — ${topic}
+• Title bada aur saaf rakho.
+• Ek line me batao aaj kya bataya jayega.
+
+## Slide 2: Samasya / Mauka
+• Logon ko kis cheez ki dikkat hai.
+• Agar ye hal na ho to kya nuksaan hai.
+
+## Slide 3: Hamara Plan — ${topic}
+• Pehla kadam, dusra kadam, teesra kadam.
+• Har kadam par samay aur zimmedari saaf likho.
+
+## Slide 4: Fayde (Benefits)
+• Samay ki bachat.
+• Kharcha kam aur kaam behtar.
+• Sab ke liye aasan istemal.
+
+## Slide 5: Aakhiri Salah aur Sawal
+• Sabse zaroori baat ek line me dobara kaho.
+• Sawal poochho — sunne walon ko bolne ka mauka do.
+
+${footer(task, 'Sana Design (lead) + Kabir Writer + Meera Research (support)', office)}`;
+}
+
+function planningOutput(task, office) {
+  const topic = extractTopic(task);
+  return `# Plan / Meeting Agenda — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+## Maksad (Objective)
+${topic} ka maksad saaf hai — kaam samay par, sahi tareeke se aur bina bhatke poora ho.
+
+## Kaam ki List (Owner ke saath)
+• Kaam 1 — Owner: Aarav Boss (Manager) — shuruaat aur dekh-rekh.
+• Kaam 2 — Owner: Meera Research — jaankari ikattha karna.
+• Kaam 3 — Owner: Kabir Writer — likhaai/document taiyaar karna.
+• Kaam 4 — Owner: Dev Coder — technical hisaab/hissa (agar lage).
+• Kaam 5 — Owner: Rohit Coordinator — files, schedule aur follow-up.
+
+## Samay Ki Planning (Timeline)
+• Din 1: Plan pakka karo, sab ko kaam batao.
+• Din 2–3: Asal kaam — har owner apna hissa de.
+• Aakhiri din: QA check, galti fix, phir final delivery.
+
+## Meeting Agenda (agar meeting ho)
+1. Pichhle kaam ki jhalak — kya hua, kya baaki hai.
+2. Aaj ke kaam par baat — dikkat kya hai.
+3. Nirnay aur zimmedariyaan saaf-saaf tay karo.
+4. Agli meeting ki tareekh pakki karo.
+
+## Khatre aur Hal (Risks)
+• Samay kam pade to pehle zaroori kaam karo, baaki baad me.
+• Koi kaam atke to turant manager ko batao — chhupana sabse badi galti hai.
+
+${footer(task, 'Rohit Coordinator (lead) + Aarav Boss + Tara Data (support)', office)}`;
+}
+
+function designOutput(task, office) {
+  const topic = extractTopic(task);
+  return `# Design / Social Post — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
+
+## Post par Chhapne Wala Text
+**${topic.toUpperCase()}**
+Sab ke liye khaas jaankari — dhyaan se padho aur aage badhao!
+
+• Mukhya baat ek line me upar likho.
+• Dusri line me fayda batao — padhne wale ko kya milega.
+• Aakhiri line me bulawa (call) — aaj hi sampark karo.
+
+## Design Layout (Sana Design)
+• Upar: Bada title (motey aksharon me).
+• Beech me: Vishay ki saaf photo ya illustration.
+• Neeche: Date, jagah aur sampark — padhne layak size me.
+
+## Rang Mishran (Palette)
+• Gehra Neela #1E3A8A — bharosa.
+• Sunehra Peela #F59E0B — khushi aur energy.
+• Safed #FFFFFF — saaf padhne ke liye.
+
+## Caption (ready to copy)
+✨ ${topic}!
+Poori jaankari post par dekho. Sawal ho to seedha message karo — team jawab degi. 🙏
+
+${footer(task, 'Sana Design (lead) + Kabir Writer + Meera Research (support)', office)}`;
+}
+
+function codeOutput(task, office) {
   const t = task.toLowerCase();
   const isPython = t.includes('python');
+  const topic = extractTopic(task);
   const snippet = isPython
-    ? `# ${task}\n# Python starter — Dev Coder\n\ndef main():\n    print("${extractTopic(task)}")\n    # TODO: yahan apna logic likho\n\nif __name__ == "__main__":\n    main()`
-    : `< !-- ${task} · Dev Coder ka starter -- >\n<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${extractTopic(task)}</title></head>\n<body>\n  <h1>${extractTopic(task)}</h1>\n  <script>\n    // TODO: yahan apna logic likho\n    console.log("${extractTopic(task)}");\n  <\/script>\n</body>\n</html>`
-      .replace('< !--', '<!--').replace('-- >', '-->');
+    ? `# ${task}\n# Python starter — Dev Coder, ${officeNameOf(office)}\n\ndef main():\n    print("${topic}")\n    # yahan apna logic likho\n    name = input("Apna naam likho: ")\n    print("Namaste,", name)\n\nif __name__ == "__main__":\n    main()`
+    : `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${topic}</title></head>\n<body>\n  <h1>${topic}</h1>\n  <p id="msg">Shuruaat yahan se karo.</p>\n  <script>\n    const msg = document.getElementById("msg");\n    function greet() {\n      msg.textContent = "Namaste! ${topic} ready hai.";\n    }\n    greet();\n  <\/script>\n</body>\n</html>`;
 
-  return `# Coding Plan — ${extractTopic(task)}
+  return `# Coding Plan — ${topic}
+Office: ${officeNameOf(office)}
 
 ## Team ne kya banaya
-• **Dev Coder (lead):** Neeche starter code + structure taiyaar kiya.
+• **Dev Coder (lead):** Neeche starter code aur structure taiyaar kiya.
 • **Meera Research:** Sahi approach/tech chuna.
-• **Sana Design:** User interface ka dhyaan rakha.
+• **Sana Design:** Interface ka dhyaan rakha.
 
 ## Folder Structure
 \`\`\`
@@ -589,80 +628,42 @@ ${snippet}
 ## Aage Kya Karein
 1. Upar wale code ko kisi file me save karke run karo.
 2. Chhote-chhote steps me feature add karo aur har step test karo.
-3. Agar koi specific feature chahiye (jaise fee calculation, login), task me wahi likh kar dobara team ko do — Dev use add kar dega.
+3. Koi khaas feature chahiye to task me saaf likh kar dobara team ko do — Dev use add kar dega.
 
----
-Task tha: "${task}"
-Agent Team: Dev Coder (lead) + Meera Research + Sana Design (support) | QA checked ✅`;
+${footer(task, 'Dev Coder (lead) + Meera Research + Sana Design (support)', office)}`;
 }
 
-function designOutput(task) {
+function researchOutput(task, office) {
   const topic = extractTopic(task);
-  return `# Poster Design — ${topic}
-
-## Poster Par Chhapne Wala Text
-**${topic.toUpperCase()}**
-${schoolNameText()} ki taraf se sabhi ke liye khaas aamantran!
-Aaiye, judiye aur is avsar ka labh uthaaiye.
-
-• Date / Samay: [Yahan date-samay likho]
-• Sthan: [Yahan jagah likho]
-• Sampark: [Yahan number likho]
-
-## Design Layout (Sana Design)
-• Upar: Bada title (motey aksharon me)
-• Beech me: Topic ki ek sundar photo / illustration
-• Neeche: Date, jagah aur sampark — saaf padhne layak size me
-
-## Rang Mishran (Palette)
-• Gehra Neela #1E3A8A — bharosa
-• Sunehra Peela #F59E0B — khushi / energy
-• Safed #FFFFFF — saaf padhne ke liye
-
-## WhatsApp Caption (ready to copy)
-🎉 ${topic}!
-${schoolNameText()} aap sabka swagat karta hai. Poori jaankari poster par dekhein. Milte hain wahan! 🙏
-
----
-Task tha: "${task}"
-Agent Team: Sana Design (lead) + Kabir Writer + Meera Research (support) | QA checked ✅`;
-}
-
-function schoolNameText() {
-  return 'School';
-}
-
-function researchOutput(task, db) {
-  const topic = extractTopic(task);
+  const docCount = Array.isArray(office?.documents) ? office.documents.length : 0;
   return `# Research Brief — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
 
 ## Sawal / Task
 "${task}"
 
 ## Mukhya Points (Meera Research)
-1. **Topic ko samjho:** "${topic}" asal me kis baat ke baare me hai — iska matlab aur maqsad saaf karo.
-2. **Zaroori jaankari:** Isse jude mukhya tathya, tareekhein aur logon ko ikattha karo.
-3. **School se jodav:** Hamare school ke students/teachers par iska kya asar hoga, ye dekho.
-   (Abhi school me ${db?.students?.length || 0} students, ${db?.teachers?.length || 0} teachers hain.)
+1. **Topic ko samjho:** "${topic}" asal me kis baat ke baare me hai — matlab aur maqsad saaf karo.
+2. **Zaroori jaankari:** Isse jude mukhya tathya aur baatein ikattha karo.
+3. **Kaam se jodav:** Iska aapke kaam par kya asar hoga, ye dekho.
 4. **Aakhiri salah:** Upar ki jaankari ke aadhaar par ek chhota, saaf nirnay lo.
 
-## Chhota Draft (Kabir Writer taiyaar karega)
-"${topic} par research karne par pata chalta hai ki ye vishay hamare school ke liye upyogi hai. Sahi samay par sahi kadam uthane se sabse achha parinaam mil sakta hai."
+## Chhota Draft (Kabir Writer)
+"${topic} par research karne par pata chalta hai ki ye vishay kaafi upyogi hai. Sahi samay par sahi kadam uthane se sabse achha parinaam mil sakta hai."
 
+${docCount ? `## Office Library se Jodav\nAapki office library me abhi ${docCount} file(s) save hain — purani files se bhi is vishay par madad mil sakti hai.\n` : ''}
 ## Aage Kya Karein
-1. Agar kisi khaas cheez ki jaankari chahiye, task me wahi saaf likho (jaise "Class 10 ke liye").
-2. Team usi hisaab se gehra research karke de degi.
+1. Kisi khaas cheez ki jaankari chahiye to task me wahi saaf likho.
+2. Team usi hisaab se gehra research karke degi.
 
----
-Task tha: "${task}"
-Agent Team: Meera Research (lead) + Kabir Writer + Tara Data (support) | QA checked ✅`;
+${footer(task, 'Meera Research (lead) + Kabir Writer + Tara Data (support)', office)}`;
 }
 
-function generalOutput(task, db) {
+function generalOutput(task, office) {
   const topic = extractTopic(task);
-  const fees = feeSummary(db?.fees || []);
-  const pendingLeaves = (db?.leaves || []).filter((l) => l.status === 'pending').length;
+  const docCount = Array.isArray(office?.documents) ? office.documents.length : 0;
   return `# Team Report — ${topic}
+Office: ${officeNameOf(office)} | Date: ${todayStr()}
 
 ## Task Jo Aapne Diya
 "${task}"
@@ -671,439 +672,296 @@ function generalOutput(task, db) {
 • **Aarav Boss (Manager)** ne task ko samjha aur poori team ko kaam baanta.
 • **Meera Research** ne vishay ki jaankari ikattha ki.
 • **Kabir Writer** ne final draft taiyaar kiya.
-• **Inspector QA** ne kaam check karke pass kiya. ✅
+• **Inspector QA** ne kaam check karke pass kiya.
 
-## School Ki Taaza Jhalak (Team ne check ki)
-• Students: ${db?.students?.length || 0} | Teachers: ${db?.teachers?.length || 0} | Classes: ${db?.classes?.length || 0}
-• Pending fees: ${inr(fees.due)} (${fees.pendingCount} payments)
-• Pending leave requests: ${pendingLeaves}
+## Office Ki Taaza Jhalak
+• Office library me save files: ${docCount}
+• Aaj ki tareekh: ${todayStr()}
 
 ## Taiyaar Kaam / Draft
-"${topic}" — is vishay par team ne poori taiyaari ke saath kaam kiya hai. Upar di gayi school ki taaza jaankari ke saath is draft ko seedha istemal kiya ja sakta hai. Agar aap chahein to task me thoda aur khaas likh dein (jaise class, date ya naam), to team usi hisaab se aur behtar bana degi.
+"${topic}" — is vishay par team ne poori taiyaari ke saath kaam kiya hai. Upar diye gaye points ke saath is draft ko seedha istemal kiya ja sakta hai. Kuch aur khaas chahiye (jaise naam, tareekh ya style) to task me likh dein — team usi hisaab se behtar bana degi.
 
 ## Aap Ab Kya Kar Sakte Hain
-1. Upar wale draft ko copy karo / download karo.
+1. Upar wale draft ko copy karo / download karo — file library me bhi save ho jayegi.
 2. Kuch badalna ho to naya task do — team phir se kaam karegi.
 
----
-Task tha: "${task}"
-Agent Team: Aarav Boss (lead) + Meera Research + Kabir Writer (support) | QA checked ✅`;
+${footer(task, 'Aarav Boss (lead) + Meera Research + Kabir Writer (support)', office)}`;
 }
 
 /**
  * Generate the final deliverable for a task.
- * `db` is the school database object (may be partial/undefined in tests).
- * Returns { title, text, category, label, noticeTitle? }
+ * `office` is the virtual-office workspace ({ officeName, documents }) —
+ * used only for the office name and library context. No external data.
+ * Third argument may also be a legacy object; unknown fields are ignored.
+ * Returns { title, text, category, label }
  */
-export function generateOutput(task, classification, db) {
+export function generateOutput(task, classification, office) {
   const cls = classification || classifyTask(task);
-  const safeDb = db || {};
+  const ctx = office && (office.officeName || office.documents) ? office : {};
   let result;
 
   switch (cls.category) {
-    case 'fees': result = { title: 'Pending Fees Report', text: feesOutput(task, safeDb) }; break;
-    case 'attendance': result = { title: 'Attendance Summary', text: attendanceOutput(task, safeDb) }; break;
-    case 'exams': result = { title: 'Exam / Result Analysis', text: examsOutput(task, safeDb) }; break;
-    case 'timetable': result = { title: 'Aaj Ka Timetable', text: timetableOutput(task, safeDb) }; break;
-    case 'leaves': result = { title: 'Pending Leave Requests', text: leavesOutput(task, safeDb) }; break;
-    case 'people': result = { title: 'School Ki Soochi', text: peopleOutput(task, safeDb) }; break;
-    case 'notice': result = noticeOutput(task, safeDb); break;
-    case 'code': result = { title: 'Coding Plan + Starter Code', text: codeOutput(task) }; break;
-    case 'design': result = { title: `Poster Design — ${extractTopic(task)}`, text: designOutput(task).replaceAll(schoolNameText(), schoolName(safeDb)) }; break;
-    case 'research': result = { title: `Research Brief — ${extractTopic(task)}`, text: researchOutput(task, safeDb) }; break;
-    case 'report': result = { title: 'School Report', text: generalOutput(task, safeDb) }; break;
-    default: result = { title: `Team Report — ${extractTopic(task)}`, text: generalOutput(task, safeDb) };
+    case 'email': result = { title: `Email — ${extractTopic(task)}`, text: emailOutput(task, ctx) }; break;
+    case 'document': result = { title: extractTopic(task), text: documentOutput(task, ctx) }; break;
+    case 'data': result = { title: `Data Hisaab — ${extractTopic(task)}`, text: dataOutput(task, ctx) }; break;
+    case 'report': result = { title: `Report — ${extractTopic(task)}`, text: reportOutput(task, ctx) }; break;
+    case 'presentation': result = { title: `Presentation — ${extractTopic(task)}`, text: presentationOutput(task, ctx) }; break;
+    case 'planning': result = { title: `Plan — ${extractTopic(task)}`, text: planningOutput(task, ctx) }; break;
+    case 'design': result = { title: `Design — ${extractTopic(task)}`, text: designOutput(task, ctx) }; break;
+    case 'code': result = { title: `Code Plan — ${extractTopic(task)}`, text: codeOutput(task, ctx) }; break;
+    case 'research': result = { title: `Research — ${extractTopic(task)}`, text: researchOutput(task, ctx) }; break;
+    default: result = { title: `Report — ${extractTopic(task)}`, text: generalOutput(task, ctx) };
   }
   return { ...result, category: cls.category, label: cls.label };
 }
 
-export { grade };
-
-// ------------------------------------------------- agents talking to each other
-// Before work starts, the team discusses the task among themselves
-// (manager -> lead -> supporters) so doubts are cleared up front.
-
-export function buildDialogue(task, classification) {
-  const cls = classification || classifyTask(task);
-  const L = (fromRole, toRole, text) => {
-    const resolve = (r) => (r === 'manager' ? 'manager'
-      : r === 'lead' ? cls.leadId
-        : r === 'sup1' ? cls.supporterIds[0]
-          : cls.supporterIds[1]);
-    return { fromId: resolve(fromRole), toId: resolve(toRole), text };
-  };
-
-  const T = {
-    fees: [
-      L('manager', 'lead', 'Class-wise pending fees ka saaf hisaab chahiye — total kitna baki hai, saaf dikhna chahiye.'),
-      L('lead', 'sup1', 'Rohit, fees records bilkul latest hain na? Koi payment entry miss to nahi?'),
-      L('sup1', 'lead', 'Haan, subah register check kiya. Ek-do purani entries dikh rahi hain, dhyaan se dekhna.'),
-      L('lead', 'sup2', 'Kabir, report ke end me parents ke liye reminder wala note jod dena.'),
-      L('sup2', 'lead', 'Pakka, main heading aur format saaf rakhunga.'),
-    ],
-    attendance: [
-      L('manager', 'lead', 'Attendance ka sahi summary chahiye — present kitne, aur kam attendance wale kaun-kaun.'),
-      L('lead', 'sup1', 'Rohit, attendance register time par bhara gaya tha na?'),
-      L('sup1', 'lead', 'Zyada tar classes ka ho gaya hai. Ek class ka late aaya tha, main confirm kar raha hoon.'),
-      L('lead', 'sup2', 'Meera, kam attendance ki wajahon par bhi ek salah wali line jod dena.'),
-      L('sup2', 'lead', 'Theek hai, wajahen aur salah dono jod dungi.'),
-    ],
-    exams: [
-      L('manager', 'lead', 'Result analysis chahiye — topper kaun, kaunsa subject kamzor hai, sab saaf-saaf.'),
-      L('lead', 'sup1', 'Meera, subject-wise ausat nikaalne me madad karo.'),
-      L('sup1', 'lead', 'Main har subject ke marks jod kar ausat nikaal rahi hoon.'),
-      L('lead', 'sup2', 'Kabir, kamzor students ke liye motivation wala note bhi likh dena.'),
-      L('sup2', 'lead', 'Samajh gaya, main draft me jod dunga.'),
-    ],
-    timetable: [
-      L('manager', 'lead', 'Aaj ka timetable batao — aur teacher double-booking wali galti bilkul nahi honi chahiye.'),
-      L('lead', 'sup1', 'Tara, har period me teacher free hai ya nahi, ek baar cross-check karo.'),
-      L('sup1', 'lead', 'Check kar rahi hoon… abhi tak koi takraav nahi dikha.'),
-      L('lead', 'sup2', 'Meera, din ke hisaab se period-wise summary bana kar dena.'),
-      L('sup2', 'lead', 'Theek hai, list taiyaar kar dungi.'),
-    ],
-    leaves: [
-      L('manager', 'lead', 'Pending leaves ki list chahiye — kisne, kab se kab tak maangi hai, saaf batao.'),
-      L('lead', 'sup1', 'Tara, ginti batao — kitni pending hain, kitni approved.'),
-      L('sup1', 'lead', 'Ginti kar li maine, list ke saath de rahi hoon.'),
-      L('lead', 'sup2', 'Kabir, teachers ki leave par periods ka dhyaan wala note jod dena.'),
-      L('sup2', 'lead', 'Jod dunga, format ready hai.'),
-    ],
-    notice: [
-      L('manager', 'lead', 'Ek saaf notice likhna hai — title, sahi date aur signature bilkul proper hona chahiye.'),
-      L('lead', 'sup1', 'Meera, pehle batao is vishay par koi zaroori jaankari miss to nahi ho rahi?'),
-      L('sup1', 'lead', 'Maine check kiya, details clear hain. Tum draft banao, main baad me padh lungi.'),
-      L('lead', 'sup2', 'Sana, notice board wala layout thoda sundar bana dena.'),
-      L('sup2', 'lead', 'Ho jayega, heading bold aur saaf rahegi.'),
-    ],
-    code: [
-      L('manager', 'lead', 'Is kaam ka chalta-hua code chahiye — samjhaya hua, taaki khud run kiya ja sake.'),
-      L('lead', 'sup1', 'Meera, sahi aur aasan tareeka kaunsa rahega iske liye?'),
-      L('sup1', 'lead', 'Maine dekha — sabse aasan approach wahi hai jo tum soch rahe ho.'),
-      L('lead', 'sup2', 'Sana, interface saaf rakhna, warna code adha samajh nahi aayega.'),
-      L('sup2', 'lead', 'Pakka, layout bilkul saaf rakhungi.'),
-    ],
-    design: [
-      L('manager', 'lead', 'Poster aisa banao ki door se padha jaye — title bada, rang saaf.'),
-      L('lead', 'sup1', 'Kabir, poster wala text chhota aur pakadne wala rakho.'),
-      L('sup1', 'lead', 'Headline taiyaar hai, tum design me fit karo.'),
-      L('lead', 'sup2', 'Meera, date aur jagah ki details confirm kar do.'),
-      L('sup2', 'lead', 'Details confirm hain, bhej di hain maine.'),
-    ],
-    people: [
-      L('manager', 'lead', 'School ki poori soochi chahiye — kitne student, kitne teacher, class-wise.'),
-      L('lead', 'sup1', 'Tara, ginaai me galti bilkul nahi honi chahiye.'),
-      L('sup1', 'lead', 'Samajh gayi, class-wise ginti karke de rahi hoon.'),
-      L('lead', 'sup2', 'Meera, teachers ki list subject ke saath sajao.'),
-      L('sup2', 'lead', 'Ho jayega, ready kar di hai.'),
-    ],
-    research: [
-      L('manager', 'lead', 'Is sawal ka sahi aur aasan jawab khoj kar lao.'),
-      L('lead', 'sup1', 'Kabir, jawab hamare school ke hisaab se likhna hoga.'),
-      L('sup1', 'lead', 'Main points bana raha hoon, tum jaankari bharo.'),
-      L('lead', 'sup2', 'Tara, school ke numbers jod dena taaki baat asal lage.'),
-      L('sup2', 'lead', 'Done, numbers jod diye maine.'),
-    ],
-    report: [
-      L('manager', 'lead', 'Ek saaf report chahiye is vishay par — data ke saath.'),
-      L('lead', 'sup1', 'Meera, pehle sahi jaankari ikattha karo.'),
-      L('sup1', 'lead', 'Jaankari ready hai, ab tum report banao.'),
-      L('lead', 'sup2', 'Kabir, format saaf rakhna.'),
-      L('sup2', 'lead', 'Ho jayega.'),
-    ],
-  };
-
-  if (T[cls.category]) return T[cls.category];
-
-  // General fallback: manager coordinates, sup1 researches, sup2 drafts.
-  return [
-    L('manager', 'sup1', 'Ye naya kaam hai. Pehle iski sahi jaankari ikattha karo.'),
-    L('sup1', 'sup2', 'Kabir, jaankari milte hi tum draft shuru kar dena.'),
-    L('sup2', 'sup1', 'Theek hai, main outline bana leta hoon.'),
-    L('sup1', 'manager', 'Boss, jaankari ready hai — team kaam shuru kar sakti hai.'),
-  ];
-}
-
 // ------------------------------------------------------- error check & fix
-// QA validates the school data + generated output. Every problem found
-// becomes an "issue" owned by one agent, who then fixes it. applyFixes()
-// sweeps a deep copy of the data and repairs every known problem class,
-// so the office can either fix only its working copy (and re-generate a
-// clean report) or — with admin approval — apply the same repairs to the
-// real school database.
+// QA validates the deliverable text + office files. Every problem becomes
+// an "issue" owned by one agent. fixWork() repairs the text/workspace copy
+// (fills placeholders, adds missing email subject, balances code braces,
+// renames duplicate files...) and QA re-validates until clean.
 
-function cloneDb(db) {
-  return JSON.parse(JSON.stringify(db || {}));
+function clone(value) {
+  return JSON.parse(JSON.stringify(value ?? {}));
 }
 
-const arr = (v) => (Array.isArray(v) ? v : []);
+const PLACEHOLDER_RE = /\bTODO\b|Lorem ipsum|\[[^\]\n]{2,60}\]/gi;
+
+function placeholderCount(text) {
+  return (String(text || '').match(PLACEHOLDER_RE) || []).length;
+}
+
+function sectionCount(text) {
+  return String(text || '').split('\n').filter((l) => /^##\s+/.test(l)).length;
+}
 
 /**
- * Validate school data integrity + (optionally) the generated output.
+ * Validate a deliverable (and optionally the office workspace/files).
+ * usage: validateWork({ output, classification, workspace, task })
  * Returns { checks: [{id,label,status,detail}], issues: [{id,code,ownerId,title,detail,fixLabel}] }
  */
-export function validateWork({ db, output, classification } = {}) {
-  const data = db || {};
-  const students = arr(data.students);
-  const teachers = arr(data.teachers);
-  const classes = arr(data.classes);
-  const subjects = arr(data.subjects);
-  const studentIds = new Set(students.map((s) => s.id));
-  const teacherIds = new Set(teachers.map((t) => t.id));
-  const classIds = new Set(classes.map((c) => c.id));
-  const subjectIds = new Set(subjects.map((s) => s.id));
-
+export function validateWork({ output, classification, workspace, task } = {}) {
+  const cls = classification || (task ? classifyTask(task) : null);
+  const leadId = cls?.leadId && cls.leadId !== 'manager' ? cls.leadId : 'writer';
+  const text = typeof output === 'string' ? output : '';
   const checks = [];
   const issues = [];
-  const issueCounts = {};
+  const counts = {};
   const addCheck = (id, label, ok, detail) => checks.push({ id, label, status: ok ? 'pass' : 'fail', detail });
   const addIssue = (code, ownerId, title, detail, fixLabel) => {
-    issueCounts[code] = (issueCounts[code] || 0) + 1;
-    issues.push({ id: `${code}_${issueCounts[code]}`, code, ownerId, title, detail, fixLabel });
+    counts[code] = (counts[code] || 0) + 1;
+    issues.push({ id: `${code}_${counts[code]}`, code, ownerId, title, detail, fixLabel });
   };
 
-  // --- fees integrity (owner: Tara Data)
-  const fees = arr(data.fees);
-  const feeUnknown = fees.filter((f) => !studentIds.has(f.studentId)).length;
-  const feeBadAmt = fees.filter((f) => !Number.isFinite(Number(f.amount)) || Number(f.amount) <= 0).length;
-  const feeNoDue = fees.filter((f) => !f.dueDate).length;
-  addCheck('fees-integrity', 'Fees records sahi hain', feeUnknown + feeBadAmt + feeNoDue === 0,
-    `${fees.length} fees entries check ki`);
-  if (feeUnknown) addIssue('fees-unknown-student', 'data', 'Fees me anjaan student ki entry mili',
-    `${feeUnknown} entry aise student ki hai jo school me hai hi nahi`, 'Galat fees entries hata di gayi');
-  if (feeBadAmt) addIssue('fees-invalid-amount', 'data', 'Fees amount galat hai (negative / zero)',
-    `${feeBadAmt} entry me amount sahi nahi hai`, 'Galat amount wali entries hata di gayi');
-  if (feeNoDue) addIssue('fees-missing-due-date', 'data', 'Fees ki due date missing hai',
-    `${feeNoDue} entry me due date khaali hai`, 'Due date aaj ki date set kar di gayi');
+  // completeness
+  const tooShort = text.trim().length < 200;
+  addCheck('output-completeness', 'Kaam poora likha hai (adhoora nahi)',
+    !tooShort, tooShort ? 'Kaam bahut chhota / adhoora hai' : `${text.trim().length} aksharon ka poora kaam`);
 
-  // --- attendance integrity (owner: Rohit Ops)
-  const attendance = arr(data.attendance);
-  let attBadValue = 0; let attUnknown = 0;
-  const attKeys = new Set(); let attDup = 0;
-  attendance.forEach((a) => {
-    const key = `${a.date}|${a.classId}`;
-    if (attKeys.has(key)) attDup += 1;
-    attKeys.add(key);
-    Object.entries(a.records || {}).forEach(([sid, v]) => {
-      if (!['P', 'A', 'L'].includes(v)) attBadValue += 1;
-      if (!studentIds.has(sid)) attUnknown += 1;
-    });
-  });
-  addCheck('attendance-integrity', 'Attendance records sahi hain', attBadValue + attUnknown + attDup === 0,
-    `${attendance.length} din ki attendance check ki`);
-  if (attBadValue) addIssue('attendance-invalid-value', 'ops', 'Attendance me galat value mili (X jaisi)',
-    `${attBadValue} record me P/A/L ke alawa kuch aur hai`, 'Galat attendance values hata di gayi');
-  if (attUnknown) addIssue('attendance-unknown-student', 'ops', 'Attendance me anjaan student ka record',
-    `${attUnknown} record aise student ka hai jo school me nahi hai`, 'Anjaan records hata diye gaye');
-  if (attDup) addIssue('attendance-duplicate', 'ops', 'Ek hi din ki attendance do baar bhari hai',
-    `${attDup} duplicate din mila`, 'Duplicate din hata diya, pehla wala rakha');
+  // placeholders left behind
+  const ph = placeholderCount(text);
+  addCheck('output-placeholders', 'Koi TODO / khaali jagah (placeholder) nahi bachi',
+    ph === 0, ph ? `${ph} jagah par TODO ya khaali bracket bacha hai` : 'Saaf hai — kuch adhoora nahi');
+  if (tooShort) addIssue('output-too-short', leadId, 'Kaam bahut chhota / adhoora hai',
+    'Report me poori jaankari nahi hai', 'Kaam ko vistaar ke saath poora likh diya');
+  if (ph) addIssue('output-placeholders', leadId, 'Kaam me TODO / khaali jagah bachi hai',
+    `${ph} jagah par abhi bhi kaam likhna baaki hai`, 'Saare TODO aur khaali jagah bhar di gayi');
 
-  // --- marks integrity (owner: Tara Data)
-  const marks = arr(data.marks);
-  const marksBadRange = marks.filter((m) => !Number.isFinite(Number(m.score)) || Number(m.score) < 0 || Number(m.score) > 100).length;
-  const marksUnknownStudent = marks.filter((m) => !studentIds.has(m.studentId)).length;
-  const marksUnknownSubject = marks.filter((m) => !subjectIds.has(m.subjectId)).length;
-  addCheck('marks-integrity', 'Exam marks sahi hain (0–100)', marksBadRange + marksUnknownStudent + marksUnknownSubject === 0,
-    `${marks.length} marks entries check ki`);
-  if (marksBadRange) addIssue('marks-out-of-range', 'data', 'Marks 0–100 se bahar mile',
-    `${marksBadRange} mark galat range me hai (jaise 125 ya -10)`, 'Marks sahi range me clamp kar diye (100/0 tak)');
-  if (marksUnknownStudent) addIssue('marks-unknown-student', 'data', 'Marks anjaan student ke mile',
-    `${marksUnknownStudent} marks aise student ke hain jo school me nahi hai`, 'Galat marks hata diye gaye');
-  if (marksUnknownSubject) addIssue('marks-unknown-subject', 'data', 'Marks anjaan subject ke mile',
-    `${marksUnknownSubject} marks aise subject ke hain jo hai hi nahi`, 'Galat marks hata diye gaye');
+  // structure per category
+  if (cls?.category === 'email') {
+    const hasSubject = /^Subject:/m.test(text);
+    const hasGreeting = /(Namaste|Hello|Dear|Good morning|Good afternoon)/i.test(text);
+    const hasClosing = /(Dhanyavaad|Thanks|Regards|Thank you)/i.test(text);
+    addCheck('email-structure', 'Email ka format sahi hai (Subject + Namaste + Dhanyavaad)',
+      hasSubject && hasGreeting && hasClosing,
+      [hasSubject ? 'Subject hai' : 'Subject missing', hasGreeting ? 'Namaste hai' : 'Namaste missing', hasClosing ? 'Closing hai' : 'Closing missing'].join(' · '));
+    if (!hasSubject) addIssue('email-missing-subject', 'writer', 'Email me Subject missing hai',
+      'Subject ke bina email adhoora lagta hai', 'Upar saaf Subject jod diya');
+    if (!hasGreeting) addIssue('email-missing-greeting', 'writer', 'Email me Namaste/Hello nahi hai',
+      'Shuruaat me salaam hona chahiye', 'Namaste jod diya');
+    if (!hasClosing) addIssue('email-missing-signature', 'writer', 'Email me aakhiri Dhanyavaad/Signature nahi hai',
+      'Email achanak khatm ho gaya hai', 'Dhanyavaad aur signature jod diya');
+  }
 
-  // --- timetable integrity (owner: Rohit Ops)
-  const timetable = arr(data.timetable);
-  const ttSeen = new Set(); let ttConflict = 0; let ttUnknown = 0;
-  timetable.forEach((r) => {
-    const key = `${r.teacherId}|${r.day}|${r.period}`;
-    if (ttSeen.has(key)) ttConflict += 1;
-    ttSeen.add(key);
-    if (!teacherIds.has(r.teacherId) || !classIds.has(r.classId) || (subjects.length && !subjectIds.has(r.subjectId))) ttUnknown += 1;
-  });
-  addCheck('timetable-integrity', 'Timetable me koi takraav (conflict) nahi', ttConflict + ttUnknown === 0,
-    `${timetable.length} periods check kiye`);
-  if (ttConflict) addIssue('timetable-conflict', 'ops', 'Teacher double-booking mili',
-    `Ek hi teacher ek hi time par ${ttConflict} jagah laga hai`, 'Duplicate period hata diya, pehla wala rakha');
-  if (ttUnknown) addIssue('timetable-unknown-ref', 'ops', 'Timetable me anjaan teacher/class/subject',
-    `${ttUnknown} period me koi reference galat hai`, 'Galat periods hata diye gaye');
+  if (cls?.category === 'presentation') {
+    const slides = (text.match(/^##\s+Slide\s+\d+/gm) || []).length;
+    addCheck('presentation-slides', 'Presentation me slides bane hain',
+      slides >= 2, slides >= 2 ? `${slides} slides mile` : 'Slide headings nahi mili');
+    if (slides < 2) addIssue('presentation-missing-slides', 'designer', 'Presentation me slides nahi hain',
+      'Slide 1, Slide 2... wali structure missing hai', 'Saaf slides bana di gayi');
+  }
 
-  // --- leave integrity (owner: Rohit Ops)
-  const leaves = arr(data.leaves);
-  const leaveBadRange = leaves.filter((l) => l.from && l.to && String(l.from) > String(l.to)).length;
-  const leaveUnknown = leaves.filter((l) =>
-    (l.type === 'teacher' ? !teacherIds.has(l.refId) : !studentIds.has(l.refId))).length;
-  addCheck('leaves-integrity', 'Leave requests sahi hain', leaveBadRange + leaveUnknown === 0,
-    `${leaves.length} leave applications check ki`);
-  if (leaveBadRange) addIssue('leave-invalid-range', 'ops', 'Leave ki tareekhein ulti hain (from > to)',
-    `${leaveBadRange} application me shuruaat ki date aakhir se baad hai`, 'Tareekhein seedhi kar di gayi (swap)');
-  if (leaveUnknown) addIssue('leave-unknown-applicant', 'ops', 'Leave anjaan vyakti ki mili',
-    `${leaveUnknown} application kisi aise ki hai jo school me nahi hai`, 'Galat applications hata di gayi');
+  if (cls?.category === 'code') {
+    const open = (text.match(/\{/g) || []).length;
+    const close = (text.match(/\}/g) || []).length;
+    const hasSnippet = text.includes('```');
+    addCheck('code-syntax', 'Code sahi likha hai (brackets band + code diya hai)',
+      open === close && hasSnippet,
+      `${open} { khule, ${close} } band${hasSnippet ? '' : ' · code block missing'}`);
+    if (open !== close) addIssue('code-unbalanced-braces', 'coder', 'Code me brackets band nahi hue',
+      `{ ${open} baar khula, } ${close} baar band hua`, 'Brackets band karke code sahi kar diya');
+    if (!hasSnippet) addIssue('code-missing-snippet', 'coder', 'Code ka hissa hi nahi diya',
+      'Report me asal code missing hai', 'Starter code jod diya');
+  }
 
-  // --- people integrity (owner: Rohit Ops)
-  const stuBadClass = students.filter((s) => !classIds.has(s.classId)).length;
-  const tchNoSubject = teachers.filter((t) => !String(t.subject || '').trim()).length;
-  addCheck('people-integrity', 'Students/Teachers ki jaankari sahi hai', stuBadClass + tchNoSubject === 0,
-    `${students.length} students, ${teachers.length} teachers check kiye`);
-  if (stuBadClass) addIssue('student-unknown-class', 'ops', 'Student ki class galat hai',
-    `${stuBadClass} student aisi class me hai jo hai hi nahi`, 'Student ko pehli available class me daal diya');
-  if (tchNoSubject) addIssue('teacher-missing-subject', 'ops', 'Teacher ka subject khaali hai',
-    `${tchNoSubject} teacher ka subject bhara hi nahi`, 'Subject "General" set kar diya');
+  const SECTION_CATS = ['report', 'data', 'research', 'planning', 'document', 'design', 'presentation', 'general'];
+  if (cls && SECTION_CATS.includes(cls.category)) {
+    const n = sectionCount(text);
+    addCheck('output-sections', 'Kaam hisson (sections) me saaf banta hai',
+      n >= 2, n >= 2 ? `${n} section mile` : 'Section headings missing hain');
+    if (n < 2) addIssue('output-missing-sections', cls.leadId && cls.leadId !== 'manager' ? cls.leadId : 'writer',
+      'Kaam me section/headings missing hain', 'Kaam bina heading ke ek hisse me beh gaya hai',
+      'Kaam ko saaf sections me baant diya');
+  }
 
-  // --- output sanity (only when an output is supplied)
-  if (typeof output === 'string' && output.length) {
-    const tooShort = output.trim().length < 200;
-    addCheck('output-content', 'Taiyaar kaam poora likha hai', !tooShort,
-      tooShort ? 'Report bahut chhoti hai' : `${output.trim().length} aksharon ki poori report`);
-    if (tooShort) {
-      addIssue('output-too-short', classification?.leadId && classification.leadId !== 'manager' ? classification.leadId : 'writer',
-        'Report bahut chhoti / adhi-adhoori hai', 'Report me poori jaankari nahi hai', 'Report dobara poori likhi gayi');
-
-      // output-too-short cannot be fixed by a data sweep; mark it manual by
-      // removing it again so the fix loop never gets stuck on it.
-      issues.pop();
-      issueCounts['output-too-short'] -= 1;
-    }
-    if (classification?.category === 'code') {
-      const open = (output.match(/\{/g) || []).length;
-      const close = (output.match(/\}/g) || []).length;
-      addCheck('code-syntax', 'Code ke brackets band hain', open === close,
-        open === close ? 'Sab { } band hain' : `{ ${open} khule, } ${close} band — gadbad hai`);
-      if (open !== close) {
-        addIssue('code-unbalanced-braces', 'coder', 'Code me brackets band nahi hue',
-          `{ ${open} baar khula, } ${close} baar band hua`, 'Code dobara sahi likha gaya');
-        issues.pop(); // same reason: regenerated output, not a data fix
-        issueCounts['code-unbalanced-braces'] -= 1;
-      }
-    }
+  // office files (workspace library)
+  if (workspace && Array.isArray(workspace.documents)) {
+    const docs = workspace.documents;
+    const titles = docs.map((d) => String(d.title || '').trim().toLowerCase()).filter(Boolean);
+    const dupExtra = titles.length - new Set(titles).size;
+    const emptyDocs = docs.filter((d) => !String(d.title || '').trim() && !String(d.text || '').trim()).length;
+    addCheck('files-integrity', 'Office library ki files sahi hain (duplicate/khaali nahi)',
+      dupExtra === 0 && emptyDocs === 0,
+      `${docs.length} files check ki`);
+    if (dupExtra) addIssue('files-duplicate-title', 'ops', 'Ek hi naam ki duplicate files hain',
+      `${dupExtra} file ka naam pehle se hai`, 'Duplicate files ka naam badal diya (2, 3...)');
+    if (emptyDocs) addIssue('files-empty-document', 'ops', 'Library me khaali file padi hai',
+      `${emptyDocs} file bilkul khaali hai`, 'Khaali files hata di gayi');
   }
 
   return { checks, issues };
 }
 
-/**
- * Repair every known problem in a deep copy of the school data.
- * Returns { db (fixed copy), appliedIssues, remainingIssues }.
- */
-export function applyFixes(db, issues) {
-  const fixed = cloneDb(db);
-  const before = validateWork({ db: fixed }).issues;
-
-  const students = arr(fixed.students);
-  const teachers = arr(fixed.teachers);
-  const classes = arr(fixed.classes);
-  const subjects = arr(fixed.subjects);
-  const studentIds = new Set(students.map((s) => s.id));
-  const teacherIds = new Set(teachers.map((t) => t.id));
-  const classIds = new Set(classes.map((c) => c.id));
-  const subjectIds = new Set(subjects.map((s) => s.id));
-
-  // people: wrong class -> first class; missing subject -> "General"
-  if (classes.length) {
-    students.forEach((s) => { if (!classIds.has(s.classId)) s.classId = classes[0].id; });
-  }
-  teachers.forEach((t) => { if (!String(t.subject || '').trim()) t.subject = 'General'; });
-
-  // fees: drop unknown student / bad amount; fill missing due date
-  if (Array.isArray(fixed.fees)) {
-    fixed.fees = fixed.fees.filter((f) =>
-      studentIds.has(f.studentId) && Number.isFinite(Number(f.amount)) && Number(f.amount) > 0);
-    fixed.fees.forEach((f) => { if (!f.dueDate) f.dueDate = todayStr(); });
-  }
-
-  // attendance: dedupe day+class (keep first); drop bad values / unknown students
-  if (Array.isArray(fixed.attendance)) {
-    const seen = new Set();
-    fixed.attendance = fixed.attendance.filter((a) => {
-      const key = `${a.date}|${a.classId}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
+function fillPlaceholders(text, office) {
+  return String(text)
+    .split('\n')
+    .filter((line) => !/TODO|Lorem ipsum/i.test(line))
+    .join('\n')
+    .replace(/\[[^\]\n]{2,60}\]/g, (m) => {
+      if (/date|tareekh|din/i.test(m)) return todayStr();
+      if (/naam|name|office|company|firm/i.test(m)) return officeNameOf(office);
+      if (/jagah|place|venue|pata/i.test(m)) return 'Office (online meeting)';
+      if (/number|phone|sampark/i.test(m)) return 'email se sampark karein';
+      return '—';
     });
-    fixed.attendance.forEach((a) => {
-      const records = {};
-      Object.entries(a.records || {}).forEach(([sid, v]) => {
-        if (studentIds.has(sid) && ['P', 'A', 'L'].includes(v)) records[sid] = v;
-      });
-      a.records = records;
-    });
-  }
-
-  // marks: drop unknown refs; clamp scores into 0..100
-  if (Array.isArray(fixed.marks)) {
-    fixed.marks = fixed.marks
-      .filter((m) => studentIds.has(m.studentId) && (!subjects.length || subjectIds.has(m.subjectId)) && Number.isFinite(Number(m.score)))
-      .map((m) => ({ ...m, score: Math.min(100, Math.max(0, Number(m.score))) }));
-  }
-
-  // timetable: drop unknown refs; dedupe teacher+day+period (keep first)
-  if (Array.isArray(fixed.timetable)) {
-    const seen = new Set();
-    fixed.timetable = fixed.timetable.filter((r) => {
-      if (!teacherIds.has(r.teacherId) || !classIds.has(r.classId)) return false;
-      if (subjects.length && !subjectIds.has(r.subjectId)) return false;
-      const key = `${r.teacherId}|${r.day}|${r.period}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }
-
-  // leaves: swap reversed dates; drop unknown applicants
-  if (Array.isArray(fixed.leaves)) {
-    fixed.leaves = fixed.leaves.filter((l) =>
-      (l.type === 'teacher' ? teacherIds.has(l.refId) : studentIds.has(l.refId)));
-    fixed.leaves.forEach((l) => {
-      if (l.from && l.to && String(l.from) > String(l.to)) {
-        const tmp = l.from; l.from = l.to; l.to = tmp;
-      }
-    });
-  }
-
-  const remaining = validateWork({ db: fixed }).issues;
-  const remainingCodes = new Set(remaining.map((i) => i.code));
-  const source = Array.isArray(issues) && issues.length ? issues : before;
-  const appliedIssues = source.filter((i) => !remainingCodes.has(i.code));
-  return { db: fixed, appliedIssues, remainingIssues: remaining };
 }
 
 /**
- * Demo mode: inject a few realistic errors into a COPY of the data so the
- * team can be seen detecting and fixing them. The original db is untouched.
+ * Repair the deliverable text + workspace copy.
+ * Returns { text, workspace, appliedIssues, remainingIssues }.
  */
-export function injectDemoErrors(db) {
-  const copy = cloneDb(db);
+export function fixWork({ output, classification, workspace, task, issues } = {}) {
+  const cls = classification || (task ? classifyTask(task) : null);
+  const topic = extractTopic(task || '');
+  let text = String(output || '');
+  const ws = workspace ? clone(workspace) : workspace;
+
+  // placeholders / TODO lines
+  text = fillPlaceholders(text, ws).replace(/\n{3,}/g, '\n\n').trim();
+
+  // email structure
+  if (cls?.category === 'email') {
+    if (!/^Subject:/m.test(text)) {
+      text = `Subject: ${topic} — update aur jaankari\n\n${text}`;
+    }
+    if (!/(Namaste|Hello|Dear|Good morning|Good afternoon)/i.test(text)) {
+      text = text.replace(/^(Subject:[^\n]*\n+)/, `$1\nNamaste,\n\n`);
+    }
+    if (!/(Dhanyavaad|Thanks|Regards|Thank you)/i.test(text)) {
+      text = `${text}\n\nDhanyavaad,\nTeam ${officeNameOf(ws)}`;
+    }
+  }
+
+  // presentation slides
+  if (cls?.category === 'presentation' && (text.match(/^##\s+Slide\s+\d+/gm) || []).length < 2) {
+    text = `${text}\n\n## Slide 1: ${topic}\n• Title aur ek-line parichay.\n\n## Slide 2: Mukhya Baatein\n• Pehli mukhya baat.\n• Dusri mukhya baat.\n\n## Slide 3: Aakhiri Salah\n• Sabse zaroori baat aur agla kadam.`;
+  }
+
+  // code braces + snippet
+  if (cls?.category === 'code') {
+    const open = (text.match(/\{/g) || []).length;
+    const close = (text.match(/\}/g) || []).length;
+    if (open > close) text = `${text}\n${'}'.repeat(open - close)}`;
+    else if (close > open) {
+      let extra = close - open;
+      text = text.replace(/\}/g, (m) => {
+        if (extra > 0) { extra -= 1; return ''; }
+        return m;
+      });
+    }
+    if (!text.includes('```')) {
+      text = `${text}\n\n## Starter Code\n\`\`\`\n// ${topic}\nfunction main() {\n  console.log("${topic}");\n}\nmain();\n\`\`\``;
+    }
+  }
+
+  // missing sections
+  if (cls && ['report', 'data', 'research', 'planning', 'document', 'design', 'general'].includes(cls.category)
+    && sectionCount(text) < 2) {
+    text = `${text}\n\n## Mukhya Points\n• "${topic}" par team ne soch-vichaar karke ye jaankari ikattha ki.\n• Har point ko amal me badalna sabse zaroori hai.\n\n## Aakhiri Salah\n• Chhote kadam se shuru karo aur har hafte progress dekho.`;
+  }
+
+  // too short -> add a detailed extension so the work is complete
+  if (text.trim().length < 200) {
+    text = `${text}\n\n## Vistaar me Jaankari\n"${topic}" par team ne achhe se soch-vichaar kiya hai:\n• Pehle maksad saaf rakho — kaam kyun kar rahe ho.\n• Phir kadam-dar-kadam list banao aur har kadam ko tick karo.\n• Darmiyan me koi dikkat aaye to manager ko turant batao.\n• Aakhir me QA check karwa kar hi kaam ko final maano — yahi hamara aadat hai.\n\n## Aakhiri Baat\nUpar ki jaankari ke saath ye kaam poora aur istemal ke layak hai.`;
+  }
+
+  // workspace files: drop empties, rename duplicates
+  if (ws && Array.isArray(ws.documents)) {
+    const seen = new Map();
+    ws.documents = ws.documents
+      .filter((d) => String(d.title || '').trim() || String(d.text || '').trim())
+      .map((d) => {
+        const title = String(d.title || 'Bina Naam File').trim() || 'Bina Naam File';
+        const key = title.toLowerCase();
+        const n = (seen.get(key) || 0) + 1;
+        seen.set(key, n);
+        return n > 1 ? { ...d, title: `${title} (${n})` } : { ...d, title };
+      });
+  }
+
+  const remaining = validateWork({ output: text, classification: cls, workspace: ws, task }).issues;
+  const remainingCodes = new Set(remaining.map((i) => i.code));
+  const source = Array.isArray(issues) && issues.length ? issues : validateWork({ output, classification: cls, workspace, task }).issues;
+  const appliedIssues = source.filter((i) => !remainingCodes.has(i.code));
+  return { text, workspace: ws, appliedIssues, remainingIssues: remaining };
+}
+
+/**
+ * Demo mode: inject realistic errors into a COPY of the deliverable text so
+ * the team can be seen detecting and fixing them. Original text untouched.
+ */
+export function injectDemoErrors(text, classification, task) {
+  const cls = classification || (task ? classifyTask(task) : null);
+  const leadId = cls?.leadId && cls.leadId !== 'manager' ? cls.leadId : 'writer';
+  let dirty = String(text || '');
   const injected = [];
   const push = (code, ownerId, title, detail, fixLabel) =>
     injected.push({ code, ownerId, title, detail, fixLabel });
 
-  if (Array.isArray(copy.marks) && copy.marks.length) {
-    copy.marks[0].score = 125;
-    push('marks-out-of-range', 'data', 'Ek mark 125 aa gaya (100 se zyada)',
-      'Pehle student ke marks me galti hai', 'Marks sahi range me clamp kar diye (100/0 tak)');
-  }
+  dirty = `${dirty}\n\nTODO: baaki hissa baad me likhenge. Lorem ipsum dolor sit amet.\n[Date yahan likho]`;
+  push('output-placeholders', leadId, 'Kaam me TODO / khaali jagah bachi hai',
+    'Aakhiri hissa abhi likha hi nahi gaya', 'Saare TODO aur khaali jagah bhar di gayi');
 
-  if (Array.isArray(copy.attendance) && copy.attendance.length) {
-    const first = copy.attendance[0];
-    const firstKey = Object.keys(first.records || {})[0];
-    if (firstKey) {
-      first.records[firstKey] = 'X';
-      push('attendance-invalid-value', 'ops', 'Attendance me galat value "X" mili',
-        'Ek record me P/A/L ki jagah X bhara hai', 'Galat attendance values hata di gayi');
-    }
-  }
-
-  if (Array.isArray(copy.fees) && copy.fees.length) {
-    copy.fees[0].amount = -500;
-    push('fees-invalid-amount', 'data', 'Ek fees amount negative (-500) mila',
-      'Pehli fees entry me amount galat hai', 'Galat amount wali entries hata di gayi');
+  if (cls?.category === 'email') {
+    dirty = dirty.replace(/^Subject:[^\n]*\n?/m, '');
+    push('email-missing-subject', 'writer', 'Email me Subject missing hai',
+      'Subject wali line gayab ho gayi', 'Upar saaf Subject jod diya');
+  } else if (cls?.category === 'code') {
+    const idx = dirty.lastIndexOf('}');
+    if (idx >= 0) dirty = dirty.slice(0, idx) + dirty.slice(idx + 1);
+    push('code-unbalanced-braces', 'coder', 'Code me brackets band nahi hue',
+      'Ek closing bracket gayab ho gaya', 'Brackets band karke code sahi kar diya');
+  } else if (cls?.category === 'presentation') {
+    dirty = dirty.replace(/^##\s+Slide\s+/gm, '## Hissa ');
+    push('presentation-missing-slides', 'designer', 'Presentation me slides nahi hain',
+      'Slide wali headings gayab ho gayi', 'Saaf slides bana di gayi');
   } else {
-    copy.fees = [{ studentId: 'stu_ghost', title: 'Demo galti entry', amount: 9999, dueDate: '2026-11-30', status: 'unpaid' }];
-    push('fees-unknown-student', 'data', 'Fees me anjaan student ki entry mili',
-      'Ek fees entry aise student ki hai jo hai hi nahi', 'Galat fees entries hata di gayi');
+    dirty = dirty.replace(/^##\s+/gm, '### ');
+    push('output-missing-sections', leadId, 'Kaam me section/headings missing hain',
+      'Saari headings toot gayi hain', 'Kaam ko saaf sections me baant diya');
   }
 
-  return { db: copy, injected };
+  return { text: dirty, injected };
 }
 
 /** QA + owner exchange lines for the errors found (last line = all-pass). */
@@ -1133,15 +991,14 @@ export function buildErrorDialogue(issues) {
   });
   lines.push({
     fromId: 'qa', toId: 'manager',
-    text: '🛠️ Saare errors fix ho gaye! Maine dobara poori check ki — sab checks pass ✅',
+    text: '🛠️ Saare errors fix ho gaye! Maine dobara poora check kiya — sab checks pass ✅',
   });
   return lines;
 }
 
-/** Append a "errors found & fixed" appendix to a regenerated report. */
+/** Append a "errors found & fixed" appendix to a fixed deliverable. */
 export function withFixAppendix(text, appliedIssues) {
   if (!appliedIssues || !appliedIssues.length) return text;
   const lines = appliedIssues.map((i) => `• ${i.title} → Fix: ${i.fixLabel}`);
-  return `${text}\n\n## 🛠️ Errors Mile — Agents Ne Aapas Me Baat Karke Fix Kiye\n${lines.join('\n')}\n\nQA ne dobara check kiya — sab pass ✅`;
+  return `${text}\n\n## 🛠️ Errors Mile — Team Ne Baat Karke Fix Kiye\n${lines.join('\n')}\n\nQA ne dobara check kiya — sab pass ✅`;
 }
-

@@ -4,30 +4,28 @@ Full school management app — **works in the browser (web) and as an offline de
 
 Modules: Dashboard · Students · Teachers · Timetable (with double-booking protection) · Attendance · Fees · Exams & Results · Leaves · Settings with backup/restore.
 
-## 🏢 AI Agent Office (`/office`)
+## 🏢 Mera Virtual Office (`/office` — standalone, no login)
 
-A live, animated virtual office inside the app. Type **any task** (Hindi/English mixed) and watch
-the agent team work on the office floor:
+Your own personal virtual office — completely separate from the school system. Open it from the
+login screen ("🏢 Mera Virtual Office Kholo") or the sidebar link; it does not need a school login
+and uses none of the school data. Type **any office task** (Hindi/English mixed) and watch the team
+work live on the animated office floor:
 
-- **Aarav Boss (Manager)** reads the task, makes a plan at the meeting table and assigns a lead + supporters.
-- **Lead agent** does the main work at their desk (typing animation) — Tara Data for fees/attendance/exam
-  reports, Kabir Writer for notices/letters, Dev Coder for code, Sana Design for posters, Meera Research
-  for research, Rohit School Ops for timetable/leaves.
-- **Supporting agents walk over** to the lead's desk to help, then **Inspector QA** reviews the work.
-- The manager returns to the centre and delivers the final report (streamed live) — copy or download it,
-  and (admin only) pin a notice draft straight onto the notice board.
-- **Error detection & self-fix:** after the work, Inspector QA runs real checks (fees amounts/unknown
-  students, attendance values/duplicates, marks out of 0–100, timetable double-booking, leave dates,
-  missing subjects, report sanity). If anything fails, QA alerts the owning agent, they discuss and fix
-  it (`applyFixes` on a working copy), the report is regenerated with a 🛠️ appendix, and QA re-checks
-  until everything passes. An admin can then **apply those fixes to the real school data** with one click.
-  The 🐛 "demo error test" toggle injects realistic errors into a *copy* of the data so you can watch
-  the detect → discuss → fix → re-check loop live without touching real data.
-
-School tasks (fees, attendance, exams, timetable, leaves) are computed from the **real school data**;
-any other task gets a ready-to-use draft/plan. Everything runs locally in the browser — no API key or
-internet needed. Task history is kept in `localStorage` (`agent-office:v1`). Engine: `src/lib/agents.mjs`
-(classify → plan → generate), UI: `src/pages/AgentOffice.jsx`.
+- **Aarav Boss (Manager)** reads the task, assigns a lead + supporters, and the team **talks among
+  themselves** at the meeting table (agent-to-agent dialogue) to confirm who does what.
+- **Lead agent** does the main work at their desk, supporters walk over to help: Kabir Writer for
+  emails/documents, Tara Data for reports and budget/excel maths (numbers in your task are parsed
+  and calculated), Dev Coder for code, Sana Design for posters/social posts/presentations, Meera
+  Research for research, Rohit Coordinator for plans, meetings and files.
+- **Inspector QA** then checks the deliverable and your office files. If it finds an error (missing
+  email Subject, leftover TODO/placeholders, broken code brackets, missing slides/sections, duplicate
+  or empty library files), QA alerts the owning agent, they discuss and **fix it**, and QA re-checks
+  until everything passes. The 🐛 "demo error test" toggle injects errors into a *copy* of the work
+  so you can watch detect → discuss → fix → re-check live; only the clean final file is saved.
+- The final deliverable is streamed in, can be copied/downloaded, and is **auto-saved to your office
+  library** (`localStorage` key `virtual-office:v1`, renameable office name included). Everything
+  runs locally/offline — no API key or internet needed. Engine: `src/lib/agents.mjs`
+  (classify → dialogue → plan → generate → validate → fix), UI: `src/pages/AgentOffice.jsx`.
 
 ## Run live (web)
 
