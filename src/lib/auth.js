@@ -36,7 +36,7 @@ export function login(username, password) {
       attempts >= MAX_ATTEMPTS
         ? { attempts: 0, until: now + LOCK_MS }
         : { attempts, until: 0 };
-    sessionStorage.setItem(key, JSON.stringify(payload));
+    try { sessionStorage.setItem(key, JSON.stringify(payload)); } catch { /* storage blocked */ }
     return {
       ok: false,
       error:
@@ -46,13 +46,13 @@ export function login(username, password) {
     };
   }
 
-  sessionStorage.removeItem(key);
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: user.username, at: now }));
+  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: user.username, at: now })); } catch { /* ignore */ }
   return { ok: true };
 }
 
 export function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
 }
 
 export function getSession() {
