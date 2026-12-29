@@ -68,13 +68,14 @@ let prevSpeed = 0, accelSm = 0, driftAmt = 0, speedRatioNow = 0, cinematicIdx = 
 /* ============================================================
    THREE — renderer / scene / lights / sky
    ============================================================ */
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.14;
+renderer.info.autoReset = false; // manual reset each frame so the QC chip can show TOTAL draw calls
 $('scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -186,8 +187,40 @@ function radialTexture(stops, size = 128) {
   g.fillStyle = gr; g.fillRect(0, 0, size, size);
   return new THREE.CanvasTexture(c);
 }
-const asphaltTex = speckleTexture('#3d4148', ['#2c2f35', '#565b63', '#6a7078', '#33373d']);
-asphaltTex.repeat.set(3, 12);
+function makeAsphaltMaps() {
+  const size = 512;
+  const cc = document.createElement('canvas'); cc.width = cc.height = size;
+  const rc = document.createElement('canvas'); rc.width = rc.height = size;
+  const g = cc.getContext('2d'), rg = rc.getContext('2d');
+  g.fillStyle = '#454a52'; g.fillRect(0, 0, size, size);
+  rg.fillStyle = '#8c8c8c'; rg.fillRect(0, 0, size, size);
+  for (let i = 0; i < 16000; i++) {
+    const x = rand(0, size), y = rand(0, size);
+    const v = Math.floor(rand(46, 96));
+    g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 8) + ')';
+    g.globalAlpha = rand(0.25, 0.8); g.fillRect(x, y, 2, 2);
+    const rv = Math.floor(rand(70, 200));
+    rg.fillStyle = 'rgb(' + rv + ',' + rv + ',' + rv + ')';
+    rg.globalAlpha = rand(0.3, 0.9); rg.fillRect(x, y, 3, 3);
+  }
+  g.globalAlpha = 1; rg.globalAlpha = 1;
+  // wet puddles: near-zero roughness patches that shine
+  for (let i = 0; i < 22; i++) {
+    const px = rand(0, size), py = rand(0, size), pr = rand(35, 95);
+    const grad = rg.createRadialGradient(px, py, 4, px, py, pr);
+    grad.addColorStop(0, 'rgba(10,10,10,0.92)');
+    grad.addColorStop(1, 'rgba(120,120,120,0)');
+    rg.fillStyle = grad; rg.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  }
+  const map = new THREE.CanvasTexture(cc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  [map, roughnessMap].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 12); t.anisotropy = 8; });
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, roughnessMap };
+}
+const asphaltMaps = makeAsphaltMaps();
+const asphaltTex = asphaltMaps.map;
+const asphaltRough = asphaltMaps.roughnessMap;
 const groundTex = speckleTexture('#7e8c55', ['#6b7a45', '#93a166', '#a98a52', '#5f7038'], 6500);
 groundTex.repeat.set(20, 7);
 const concreteTex = speckleTexture('#c4b694', ['#b3a37f', '#d2c5a6', '#a08e68'], 2600);
@@ -211,7 +244,7 @@ function makeBlob(w, l, opacity = 0.5) {
 
 /* shared materials (PBR) */
 const M = {
-  asphalt: new THREE.MeshStandardMaterial({ map: asphaltTex, bumpMap: asphaltTex, bumpScale: 0.6, color: 0xb9bec6, roughness: 0.5, metalness: 0.08, envMapIntensity: 0.7 }),
+  asphalt: new THREE.MeshStandardMaterial({ map: asphaltTex, roughnessMap: asphaltRough, bumpMap: asphaltTex, bumpScale: 0.5, color: 0xcfd4da, roughness: 1.0, metalness: 0.12, envMapIntensity: 0.65, transparent: true, opacity: 0.76 }),
   shoulder: new THREE.MeshStandardMaterial({ color: 0x6b5f4c, roughness: 1, envMapIntensity: 0.25 }),
   ground: new THREE.MeshStandardMaterial({ map: groundTex, color: 0xc9cf9e, roughness: 1, envMapIntensity: 0.3 }),
   concrete: new THREE.MeshStandardMaterial({ map: concreteTex, bumpMap: concreteTex, bumpScale: 0.3, color: 0xe2d7ba, roughness: 0.85, envMapIntensity: 0.4 }),
@@ -718,22 +751,14 @@ const backdrop = new THREE.Group();
 scene.add(backdrop);
 
 /* ---- Wet-road planar reflections (real-time mirror render, ray-tracing style) ---- */
-const WetRoadShader = {
-  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
-  vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main(){ vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main(){ vec4 refl = texture2DProj(tDiffuse, vUv); gl_FragColor = vec4(refl.rgb * color * 2.4, 0.62); }',
-};
 const reflector = new Reflector(new THREE.PlaneGeometry(16.4, 560), {
   clipBias: 0.003,
   textureWidth: Math.round(1536 * Math.min(devicePixelRatio, 1.5)),
   textureHeight: Math.round(1536 * Math.min(devicePixelRatio, 1.5)),
-  color: 0xaab4be,
-  shader: WetRoadShader,
+  color: 0x889199,
 });
-reflector.material.transparent = true;
-reflector.material.depthWrite = false;
 reflector.rotation.x = -Math.PI / 2;
-reflector.position.y = 0.008;
+reflector.position.y = -0.04; // below the semi-transparent PBR asphalt (shadows land on the asphalt)
 reflector.renderOrder = 1;
 scene.add(reflector);
 
@@ -1624,6 +1649,7 @@ function updateHUD() {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  renderer.info.reset();
 
   if (mode === 'driving') {
     updateDriving(dt);
@@ -1657,7 +1683,7 @@ function animate() {
   if (fpsTime >= 3) {
     const fps = fpsFrames / fpsTime;
     const chip = $('fpsChip');
-    if (chip) chip.textContent = Math.round(fps) + ' FPS · ' + S.graphics + (fxFullOn() ? ' · ✨FX ON' : ' · FX OFF') + (autoStage ? ' · auto-' + autoStage : '');
+    if (chip) chip.textContent = Math.round(fps) + ' FPS · ' + renderer.info.render.calls + ' calls · ' + S.graphics + (fxFullOn() ? ' · ✨FX ON' : ' · FX OFF') + (autoStage ? ' · auto-' + autoStage : '');
     if (S.graphics === 'Auto' && mode === 'driving' && fps < 38 && autoStage < 2) {
       autoStage++;
       applyPixelRatio();
