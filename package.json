@@ -1,8 +1,8 @@
 {
-  "name": "midnight-racer",
+  "name": "maple-drive",
   "version": "1.0.0",
   "private": true,
-  "description": "Midnight Racer \u2014 7-pillar Three.js racing engine: night city highway, traffic, police heat chases, spatial audio (itch.io-ready)",
+  "description": "Maple Drive — 3D autumn highway car game (pause menu, garage, settings) built with Three.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
