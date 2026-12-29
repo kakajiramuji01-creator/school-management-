@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { currentUser, login } from '../lib/auth.js';
 import { useDb } from '../lib/useDb.js';
 import { Btn, Field, Input } from '../components/ui.jsx';
@@ -116,6 +116,16 @@ export default function Login() {
             🏢 Mera Virtual Office Kholo →
           </Link>
           <p className="mt-1.5 text-xs text-slate-400">Bina login ke apna virtual office chalao — agents, files aur library ke saath</p>
+        </div>
+
+        <div className="mt-3 text-center">
+          <a
+            href="./car-game.html"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:brightness-110"
+          >
+            🚗 Maple Drive Car Game Khelo →
+          </a>
+          <p className="mt-1.5 text-xs text-slate-400">Autumn bridge highway par 3D car driving — Garage, paints aur settings ke saath</p>
         </div>
       </div>
     </div>

@@ -32,6 +32,24 @@ work live on the animated office floor:
   runs locally/offline — no API key or internet needed. Engine: `src/lib/agents.mjs`
   (classify → dialogue → plan → generate → validate → fix), UI: `src/pages/AgentOffice.jsx`.
 
+## 🚗 Maple Drive — 3D Car Game (`/car-game.html`, standalone, no login)
+
+A full 3D autumn-bridge highway driving game (screenshots-style): endless bridge road with median
+bushes, guardrails, cable-stayed towers, mountains and traffic, built with Three.js in `src/game/`.
+
+- **Main menu → Drive / Garage / Settings / How to play**, `Esc` pause menu with Resume / Garage /
+  Settings / Main menu cards, and the `Baaz 82 • 0.0 km` vehicle-distance pill — just like the reference.
+- **Garage**: 5 vehicles (Kestrel 6S, Shikra R, **Baaz 82**, Tsubame RR, Komorebi bikes) with real
+  power/weight/top-speed stats, 8 paints (Maple, Sunset, Teal…), and Customise (spoiler, racing
+  stripes, neon underglow). `←`/`→` paint, `C` rotate, `Esc` done.
+- **Settings**: Drive (road traffic, camera Chase/Near/Hood/Far/Top, km/h–mph), Sound (engine +
+  synthesized music, volumes, mute), Picture (graphics Auto/High/Low, rain-on-lens, instruments
+  Full/Minimal/Off, fullscreen), Touch (on-screen controls, size, steering sensitivity), Help.
+  `Q`/`E` category, `←`/`→` less/more, `Esc` back. Everything saves to `localStorage`.
+- Controls: `WASD`/arrows drive, `Space` handbrake, `C` camera, `H` horn, `Esc`/`P` pause.
+  Crash into traffic and your speed drops — drive safe! Engine/music/horn sounds are synthesized
+  with WebAudio (no audio files). Open it from the login screen button, or directly at `/car-game.html`.
+
 ## Run live (web)
 
 ```bash
