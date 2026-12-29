@@ -7,6 +7,89 @@
     <meta name="description" content="Midnight Racer — 7-pillar photorealistic Three.js racing engine. Night city highway, traffic, police heat chases and spatial audio." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Ctext x='16' y='23' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%3E%3C/text%3E%3C/svg%3E" />
     <title>Midnight Racer — 7-Pillar Racing Engine</title>
+      <style>
+/* Midnight Racer styles (inlined — page styled hai, chahe JS load ho ya na ho) */
+:root{
+  --cyan:#38bdf8; --cyan2:#0284c7; --panel:rgba(10,12,18,.78); --line:rgba(255,255,255,.12);
+  --txt:#e2e8f0; --muted:#94a3b8; --red:#f43f5e; --gold:#fbbf24;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#050508;color:#fff;font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif}
+#scene{position:fixed;inset:0}
+#scene canvas{display:block}
+.hidden{display:none!important}
+button{font-family:inherit;cursor:pointer}
+kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-bottom-width:3px;border-radius:6px;padding:1px 7px;font:600 11px/1.5 inherit;color:#fff;margin-right:2px}
+
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center,transparent 58%,rgba(2,4,10,.55) 100%)}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;top:20px;left:20px;z-index:6;pointer-events:none;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:248px}
+#hud h1{font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--cyan);margin:0 0 8px}
+.stat{display:flex;justify-content:space-between;font-size:13px;margin:4px 0;color:#cbd5e1;gap:16px}
+.stat span:last-child{font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+.stat.big{font-size:17px}
+.stat.big span:last-child{color:var(--cyan);font-size:20px}
+.stat .heat{color:var(--red);letter-spacing:2px}
+
+#audio-btn{position:fixed;top:20px;right:20px;z-index:10;background:var(--cyan2);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:600;cursor:pointer;transition:background .2s;box-shadow:0 6px 20px rgba(2,132,199,.45)}
+#audio-btn:hover{background:#0369a1}
+#audio-btn.on{background:#166534}
+
+#controls-hint{position:fixed;bottom:20px;left:20px;z-index:6;pointer-events:none;font-size:12px;color:var(--muted);background:rgba(10,12,18,.65);padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.08);max-width:92vw}
+
+#toast{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:30;background:rgba(10,12,18,.85);border:1px solid var(--line);color:#fff;font-weight:800;font-size:20px;padding:12px 30px;border-radius:999px;letter-spacing:.5px;animation:pop .25s ease;text-align:center;max-width:92vw}
+#toast.warn{border-color:var(--red);color:#fecdd3}
+@keyframes pop{from{transform:translateX(-50%) scale(.75);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+
+/* ---------- Touch ---------- */
+#touchControls{position:fixed;left:0;right:0;bottom:76px;z-index:8;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
+.touch-side{display:flex;gap:12px;pointer-events:auto}
+.touch-btn{width:70px;height:70px;border-radius:50%;background:rgba(10,12,18,.6);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:24px;font-weight:800;touch-action:none;user-select:none}
+.touch-btn.gas{border-color:var(--cyan);color:var(--cyan)}
+.touch-btn.brake{border-color:var(--red);color:var(--red)}
+.touch-btn:active{transform:scale(.93);background:rgba(56,189,248,.35)}
+
+/* ---------- Overlays ---------- */
+#startScreen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(4,6,12,.72),rgba(4,6,12,.35) 45%,rgba(4,6,12,.72));padding:20px}
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(4,6,12,.55);backdrop-filter:blur(3px);padding:20px}
+.panel{background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:30px 36px;width:520px;max-width:94vw;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6);max-height:94vh;overflow-y:auto}
+.panel.small{width:380px}
+.kicker{color:var(--cyan);font-weight:800;letter-spacing:4px;font-size:12px}
+.game-title{margin:8px 0 4px;font-size:52px;font-weight:900;letter-spacing:2px;line-height:1;color:#fff;text-shadow:0 0 34px rgba(56,189,248,.55)}
+.game-title span{display:block;background:linear-gradient(90deg,#38bdf8,#818cf8,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tagline{color:var(--muted);margin:0 0 20px;font-size:14px}
+.opt-label{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:2px;margin:16px 0 9px;text-align:left}
+.swatches{display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap}
+.swatch{width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.25);transition:transform .1s}
+.swatch:hover{transform:scale(1.12)}
+.swatch.selected{border-color:#fff;box-shadow:0 0 0 3px var(--cyan)}
+.pills{display:flex;gap:8px}
+.qpill{flex:1;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:14px;border-radius:10px;padding:10px 0}
+.qpill.active{background:var(--cyan2);color:#fff;border-color:var(--cyan)}
+#btnDrive{margin-top:24px;width:100%;background:linear-gradient(90deg,#0284c7,#2563eb);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;border:none;border-radius:14px;padding:16px 0;box-shadow:0 10px 30px rgba(2,132,199,.5);transition:transform .12s}
+#btnDrive:hover{transform:scale(1.02)}
+.controls-grid{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;margin-top:18px;color:#cbd5e1;font-size:13px}
+.note{color:var(--muted);font-size:13px;line-height:1.5;margin-top:16px}
+.panel h2{margin:4px 0 18px;font-size:30px;letter-spacing:3px;color:#fff}
+.menu-btn{display:block;width:100%;margin-top:10px;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;font-weight:700;font-size:16px;border-radius:12px;padding:13px 0}
+.menu-btn:hover{background:rgba(255,255,255,.16)}
+.menu-btn.primary{background:linear-gradient(90deg,#0284c7,#2563eb);border-color:var(--cyan)}
+.busted{border-color:rgba(244,63,94,.5)}
+.busted h2{color:var(--red)}
+.busted-badge{font-size:44px}
+#bustedStats{color:var(--muted);margin:0 0 14px}
+
+@media (max-width:760px){
+  #hud{min-width:200px;padding:12px 14px;top:12px;left:12px}
+  #audio-btn{top:12px;right:12px;font-size:12px;padding:8px 12px}
+  #controls-hint{display:none}
+  .game-title{font-size:38px}
+  .panel{padding:22px 18px}
+  .touch-btn{width:60px;height:60px}
+}
+
+    </style>
   </head>
   <body>
     <div id="scene"></div>

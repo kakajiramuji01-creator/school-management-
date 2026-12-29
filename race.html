@@ -1,11 +1,14 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Midnight Racer — 7-Pillar Racing Engine (standalone race.html)</title>
-<meta name="description" content="Standalone one-file version of Midnight Racer. Double-click to play in Chrome. Needs internet once for the Three.js CDN." />
-<style>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#060811" />
+    <meta name="description" content="Midnight Racer — 7-pillar photorealistic Three.js racing engine. Night city highway, traffic, police heat chases and spatial audio." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Ctext x='16' y='23' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%3E%3C/text%3E%3C/svg%3E" />
+    <title>Midnight Racer — 7-Pillar Racing Engine (standalone race.html)</title>
+      <style>
+/* Midnight Racer styles (inlined — page styled hai, chahe JS load ho ya na ho) */
 :root{
   --cyan:#38bdf8; --cyan2:#0284c7; --panel:rgba(10,12,18,.78); --line:rgba(255,255,255,.12);
   --txt:#e2e8f0; --muted:#94a3b8; --red:#f43f5e; --gold:#fbbf24;
@@ -86,10 +89,10 @@ kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(
   .touch-btn{width:60px;height:60px}
 }
 
-</style>
-</head>
-<body>
-<div id="scene"></div>
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
     <div id="vignette"></div>
 
     <!-- HUD (their engine style) -->
@@ -171,7 +174,7 @@ kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(
     </section>
 
     
-<script type="module">
+  <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Reflector.js';
