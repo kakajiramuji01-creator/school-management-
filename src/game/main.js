@@ -107,7 +107,7 @@ const skyDome = new THREE.Mesh(
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
-      'void main(){ float h = normalize(vP).y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.65, h)) : mix(bot, mid, smoothstep(-0.25, 0.12, h)); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012; gl_FragColor = vec4(c, 1.0); }',
+      'void main(){ float h = normalize(vP).y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.65, h)) : mix(bot, mid, smoothstep(-0.25, 0.12, h)); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02; gl_FragColor = vec4(c, 1.0); }',
   })
 );
 scene.add(skyDome);
@@ -116,7 +116,7 @@ scene.add(skyDome);
 const composerRT = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, composerRT);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.7, 0.72);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.72, 0.7, 0.7);
 composer.addPass(bloomPass);
 const gradePass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
@@ -195,8 +195,8 @@ concreteTex.repeat.set(1, 14);
 const blobTex = radialTexture([[0, 'rgba(0,0,0,0.9)'], [0.55, 'rgba(0,0,0,0.55)'], [1, 'rgba(0,0,0,0)']]);
 const warmGlowTex = radialTexture([[0, 'rgba(255,220,160,0.95)'], [0.4, 'rgba(255,190,110,0.4)'], [1, 'rgba(255,170,80,0)']]);
 const smokeTex = radialTexture([[0, 'rgba(235,238,240,0.85)'], [0.6, 'rgba(220,224,228,0.4)'], [1, 'rgba(210,214,218,0)']], 64);
-const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: warmGlowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-sunGlow.scale.set(190, 190, 1);
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: warmGlowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+sunGlow.scale.set(150, 150, 1);
 scene.add(sunGlow);
 
 function makeBlob(w, l, opacity = 0.5) {
@@ -721,13 +721,13 @@ scene.add(backdrop);
 const WetRoadShader = {
   uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
   vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main(){ vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main(){ vec4 refl = texture2DProj(tDiffuse, vUv); gl_FragColor = vec4(refl.rgb * color * 1.8, 0.82); }',
+  fragmentShader: 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main(){ vec4 refl = texture2DProj(tDiffuse, vUv); gl_FragColor = vec4(refl.rgb * color * 2.4, 0.62); }',
 };
 const reflector = new Reflector(new THREE.PlaneGeometry(16.4, 560), {
   clipBias: 0.003,
-  textureWidth: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  textureHeight: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  color: 0x9aa6b0,
+  textureWidth: Math.round(1536 * Math.min(devicePixelRatio, 1.5)),
+  textureHeight: Math.round(1536 * Math.min(devicePixelRatio, 1.5)),
+  color: 0xaab4be,
   shader: WetRoadShader,
 });
 reflector.material.transparent = true;
@@ -1508,7 +1508,7 @@ function updateWorld(dt) {
   skyDome.position.copy(player.position);
   reflector.position.z = pz - 170;
   reflector.position.x = 0;
-  sunGlow.position.set(player.position.x + 210, 105, pz - 430);
+  sunGlow.position.set(player.position.x + 115, 82, pz - 390);
 
   sun.position.set(player.position.x + 85, 52, pz - 75);
   sun.target.position.set(player.position.x, 0, pz - 30);
@@ -1538,13 +1538,13 @@ function updateCamera(dt) {
   let targetPos, lookAt;
   if (mode === 'menu') {
     /* slow front-arc dolly: swings gently across the car's nose, never through the bridge */
-    const ma = 3.0 + Math.sin(clock.elapsedTime * 0.16) * 0.85;
-    const mr = 7.3 + Math.sin(clock.elapsedTime * 0.11) * 0.7;
+    const ma = 3.0 + Math.sin(clock.elapsedTime * 0.16) * 0.45;
+    const mr = 6.1 + Math.sin(clock.elapsedTime * 0.11) * 0.5;
     targetPos = new THREE.Vector3(p.x + Math.sin(ma) * mr, 2.1 + Math.sin(clock.elapsedTime * 0.2) * 0.4, p.z + Math.cos(ma) * mr);
     lookAt = new THREE.Vector3(p.x - 1.4, 0.8, p.z - 0.5); // car sits right-of-centre, clear of the text panel
   } else if (mode === 'garage') {
     if (garageRotate) garageAngle += dt * 0.55;
-    targetPos = new THREE.Vector3(p.x + Math.sin(garageAngle) * 7.2, 2.3, p.z + Math.cos(garageAngle) * 7.2);
+    targetPos = new THREE.Vector3(p.x + Math.sin(garageAngle) * 6.6, 2.2, p.z + Math.cos(garageAngle) * 6.6);
     lookAt = new THREE.Vector3(p.x, 0.75, p.z - 0.3);
   } else if (mode === 'paused' || mode === 'settings' || mode === 'help') {
     const off = CAM_OFFSETS[S.camera] || CAM_OFFSETS[0];
@@ -1657,7 +1657,7 @@ function animate() {
   if (fpsTime >= 3) {
     const fps = fpsFrames / fpsTime;
     const chip = $('fpsChip');
-    if (chip) chip.textContent = Math.round(fps) + ' FPS · ' + S.graphics + (autoStage ? ' · auto-' + autoStage : '');
+    if (chip) chip.textContent = Math.round(fps) + ' FPS · ' + S.graphics + (fxFullOn() ? ' · ✨FX ON' : ' · FX OFF') + (autoStage ? ' · auto-' + autoStage : '');
     if (S.graphics === 'Auto' && mode === 'driving' && fps < 38 && autoStage < 2) {
       autoStage++;
       applyPixelRatio();
