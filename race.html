@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#060811" />
     <meta name="description" content="Midnight Racer — 7-pillar photorealistic Three.js racing engine. Night city highway, traffic, police heat chases and spatial audio." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Ctext x='16' y='23' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%3E%3C/text%3E%3C/svg%3E" />
-    <title>Midnight Racer — 7-Pillar Racing Engine (standalone race.html)</title>
+    <title>Midnight Racer — 7-Pillar Racing Engine</title>
       <style>
 /* Midnight Racer styles (inlined — page styled hai, chahe JS load ho ya na ho) */
 :root{
@@ -89,9 +89,17 @@ kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(
   .touch-btn{width:60px;height:60px}
 }
 
+
+#errbar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:99;background:#7f1d1d;color:#fff;font:600 13px system-ui,sans-serif;padding:10px 16px;border-radius:10px;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#errbar[hidden]{display:none!important}
     </style>
+  <script>
+window.addEventListener('error',function(e){var b=document.getElementById('errbar');if(!b)return;var m=e.message||(e.error&&e.error.message)||'script load error';b.hidden=false;b.textContent='⚠ JS Error: '+m;},true);
+window.addEventListener('unhandledrejection',function(e){var b=document.getElementById('errbar');if(!b)return;b.hidden=false;b.textContent='⚠ JS Error: '+((e.reason&&e.reason.message)||e.reason);});
+</script>
   </head>
   <body>
+    <div id="errbar" hidden></div>
     <div id="scene"></div>
     <div id="vignette"></div>
 
@@ -173,8 +181,7 @@ kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(
       </div>
     </section>
 
-    
-  <script type="module">
+      <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Reflector.js';
@@ -236,10 +243,12 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 90
 camera.position.copy(camPos);
 
 /* ---- Pillar 3: Global illumination (PMREM RoomEnvironment IBL) + lights ---- */
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
-pmrem.dispose();
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;
+  pmrem.dispose();
+} catch (e) { console.warn('PMREM env skipped:', e); }
 
 scene.add(new THREE.HemisphereLight(0x3b82f6, 0x0f172a, 0.8));
 const moonLight = new THREE.DirectionalLight(0x93c5fd, 2.2);
@@ -1271,12 +1280,19 @@ function animate() {
 }
 
 /* ---------------- Init ---------------- */
-buildSwatches();
-buildQualityPills();
-player.userData.bodyMat.color.set(PAINTS[S.color]);
-applyQuality();
-showMode();
-animate();
+function showErr(e) {
+  const b = document.getElementById('errbar');
+  if (b) { b.hidden = false; b.textContent = '⚠ Error: ' + (e && e.message ? e.message : e); }
+  console.error(e);
+}
+try {
+  buildSwatches();
+  buildQualityPills();
+  player.userData.bodyMat.color.set(PAINTS[S.color]);
+  applyQuality();
+  showMode();
+  animate();
+} catch (e) { showErr(e); }
 
 </script>
 </body>

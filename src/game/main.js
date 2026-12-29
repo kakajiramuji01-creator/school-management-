@@ -59,10 +59,12 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 90
 camera.position.copy(camPos);
 
 /* ---- Pillar 3: Global illumination (PMREM RoomEnvironment IBL) + lights ---- */
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
-pmrem.dispose();
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;
+  pmrem.dispose();
+} catch (e) { console.warn('PMREM env skipped:', e); }
 
 scene.add(new THREE.HemisphereLight(0x3b82f6, 0x0f172a, 0.8));
 const moonLight = new THREE.DirectionalLight(0x93c5fd, 2.2);
@@ -1094,9 +1096,16 @@ function animate() {
 }
 
 /* ---------------- Init ---------------- */
-buildSwatches();
-buildQualityPills();
-player.userData.bodyMat.color.set(PAINTS[S.color]);
-applyQuality();
-showMode();
-animate();
+function showErr(e) {
+  const b = document.getElementById('errbar');
+  if (b) { b.hidden = false; b.textContent = '⚠ Error: ' + (e && e.message ? e.message : e); }
+  console.error(e);
+}
+try {
+  buildSwatches();
+  buildQualityPills();
+  player.userData.bodyMat.color.set(PAINTS[S.color]);
+  applyQuality();
+  showMode();
+  animate();
+} catch (e) { showErr(e); }
