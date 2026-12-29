@@ -74,18 +74,18 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.14;
 $('scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xe3c493, 130, 640);
+scene.fog = new THREE.Fog(0xeaa468, 105, 540);
 
 const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.1, 2200);
 camera.position.copy(camPos);
 
-const hemi = new THREE.HemisphereLight(0xcfe5ff, 0x9a7b4f, 0.95);
+const hemi = new THREE.HemisphereLight(0xbcd7f5, 0xa87c46, 0.7);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffe3b3, 2.4);
+const sun = new THREE.DirectionalLight(0xffc98a, 3.1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
@@ -101,9 +101,9 @@ const skyDome = new THREE.Mesh(
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
-      top: { value: new THREE.Color(0x6fa8d8) },
-      mid: { value: new THREE.Color(0xf2d9a7) },
-      bot: { value: new THREE.Color(0xe8b07a) },
+      top: { value: new THREE.Color(0x4f83c4) },
+      mid: { value: new THREE.Color(0xf8b96a) },
+      bot: { value: new THREE.Color(0xdd8548) },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;' +
@@ -116,7 +116,7 @@ scene.add(skyDome);
 const composerRT = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, composerRT);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.65, 0.82);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.7, 0.72);
 composer.addPass(bloomPass);
 const gradePass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
@@ -126,10 +126,10 @@ const gradePass = new ShaderPass({
     'void main(){',
     '  vec4 c = texture2D(tDiffuse, vUv);',
     '  float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));',
-    '  c.rgb = mix(vec3(lum), c.rgb, 1.12);',                       // gentle saturation lift
-    '  c.rgb = (c.rgb - 0.5) * 1.05 + 0.5;',                       // slight contrast
+    '  c.rgb = mix(vec3(lum), c.rgb, 1.28);',                       // gentle saturation lift
+    '  c.rgb = (c.rgb - 0.5) * 1.1 + 0.5;',                       // slight contrast
     '  float d = distance(vUv, vec2(0.5));',
-    '  c.rgb *= smoothstep(0.95, 0.42, d * 1.25) * 0.32 + 0.68;',  // vignette
+    '  c.rgb *= smoothstep(0.95, 0.42, d * 1.3) * 0.4 + 0.6;',  // vignette
     '  float grain = fract(sin(dot(vUv * (uTime + 13.7), vec2(12.9898, 78.233))) * 43758.5453);',
     '  c.rgb += (grain - 0.5) * 0.028;',                           // fine film grain
     '  gl_FragColor = c;',
@@ -157,7 +157,7 @@ composer.addPass(new OutputPass());
   envSun.position.set(18, 22, -14); envScene.add(envSun);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(envScene, 0.05).texture;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.85;
   pmrem.dispose();
 }
 
@@ -195,6 +195,9 @@ concreteTex.repeat.set(1, 14);
 const blobTex = radialTexture([[0, 'rgba(0,0,0,0.9)'], [0.55, 'rgba(0,0,0,0.55)'], [1, 'rgba(0,0,0,0)']]);
 const warmGlowTex = radialTexture([[0, 'rgba(255,220,160,0.95)'], [0.4, 'rgba(255,190,110,0.4)'], [1, 'rgba(255,170,80,0)']]);
 const smokeTex = radialTexture([[0, 'rgba(235,238,240,0.85)'], [0.6, 'rgba(220,224,228,0.4)'], [1, 'rgba(210,214,218,0)']], 64);
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: warmGlowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+sunGlow.scale.set(190, 190, 1);
+scene.add(sunGlow);
 
 function makeBlob(w, l, opacity = 0.5) {
   const m = new THREE.Mesh(
@@ -224,7 +227,7 @@ const M = {
   hubSilver: new THREE.MeshStandardMaterial({ color: 0xb9bec6, roughness: 0.22, metalness: 1, envMapIntensity: 1.5 }),
   signBrown: new THREE.MeshStandardMaterial({ color: 0x5d4630, roughness: 0.8, envMapIntensity: 0.35 }),
   rock: new THREE.MeshStandardMaterial({ color: 0x8d8578, roughness: 0.95, flatShading: true, envMapIntensity: 0.35 }),
-  lampHead: new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffdf9e, emissiveIntensity: 0.5, roughness: 0.4 }),
+  lampHead: new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffdf9e, emissiveIntensity: 1.8, roughness: 0.4 }),
   joint: new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.9 }),
 };
 const autumnMats = AUTUMN.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
@@ -452,7 +455,7 @@ function finalizeVehicle(g, def) {
   blob.position.y = 0.03; g.add(blob);
   const pool = new THREE.Mesh(
     new THREE.PlaneGeometry(isBike ? 1.7 : 3.8, isBike ? 2.8 : 5.0),
-    new THREE.MeshBasicMaterial({ map: warmGlowTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: warmGlowTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, 0.004, isBike ? -2.0 : -(def.len / 2) - 2.0);
@@ -688,7 +691,7 @@ const reflector = new Reflector(new THREE.PlaneGeometry(16.4, 560), {
   clipBias: 0.003,
   textureWidth: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
   textureHeight: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  color: 0x4d545c,
+  color: 0x8f99a2,
 });
 reflector.rotation.x = -Math.PI / 2;
 reflector.position.y = 0.008;
@@ -748,7 +751,7 @@ traffic.forEach((t, i) => respawnTraffic(t, -140 - i * 65));
    ============================================================ */
 const LEAF_COUNT = 240;
 const leafMesh = new THREE.InstancedMesh(
-  new THREE.PlaneGeometry(0.18, 0.13),
+  new THREE.PlaneGeometry(0.32, 0.24),
   new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
   LEAF_COUNT
 );
@@ -805,7 +808,7 @@ function updateSmoke(dt) {
     p.spr.position.addScaledVector(p.vel, dt);
     const sc = 0.6 + t * 2.6;
     p.spr.scale.set(sc, sc, 1);
-    p.spr.material.opacity = 0.42 * (1 - t) * Math.min(1, t / 0.12);
+    p.spr.material.opacity = 0.6 * (1 - t) * Math.min(1, t / 0.12);
   });
 }
 
@@ -1407,7 +1410,7 @@ function updateDriving(dt) {
     if (u.riderTorso) u.riderTorso.rotation.x = 0.62 - clamp(accelSm * 0.012, -0.12, 0.18);
     if (u.riderHead) u.riderHead.rotation.y = steer * 0.45;
   }
-  u.brakeMat.emissiveIntensity = (down || hand) ? 4 : 1.4;
+  u.brakeMat.emissiveIntensity = (down || hand) ? 5 : 2.4;
   /* tyre smoke while drifting */
   smokeTimer -= dt;
   if (driftAmt > 0.3 && smokeTimer <= 0) {
@@ -1454,8 +1457,9 @@ function updateWorld(dt) {
   skyDome.position.copy(player.position);
   reflector.position.z = pz - 170;
   reflector.position.x = 0;
+  sunGlow.position.set(player.position.x + 210, 105, pz - 430);
 
-  sun.position.set(player.position.x + 70, 95, pz - 55);
+  sun.position.set(player.position.x + 85, 52, pz - 75);
   sun.target.position.set(player.position.x, 0, pz - 30);
   sun.target.updateMatrixWorld();
 
@@ -1579,7 +1583,7 @@ function animate() {
     odo += Math.abs(speed) * dt;
     const u = player.userData;
     u.wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.34; });
-    u.brakeMat.emissiveIntensity = 1.4;
+    u.brakeMat.emissiveIntensity = 2.4;
     driftAmt = lerp(driftAmt, 0, 1 - Math.exp(-dt * 4));
     speedRatioNow = clamp(Math.abs(speed) / topMs(), 0, 1);
   }
