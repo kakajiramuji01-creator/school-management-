@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Car Driving Game · Best Graphics</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <!-- In-game HUD -->
+    <div id="hud" hidden>
+      <div class="info">
+        Distance <b id="dist">0.00</b> km<br />
+        Best <b id="best">0.00</b> km<br />
+        <span id="weather"></span>
+      </div>
+      <div class="speed"><span id="speed">0</span><small>km/h</small></div>
+      <div class="keys">← → steer · ↑ gas · ↓ / Space brake · R repair · C camera · Esc pause</div>
+      <div id="crash" class="crash" hidden>CRASHED — press R to repair</div>
+      <div id="toast"></div>
+    </div>
+
+    <!-- On-screen controls (shown on touch devices while driving) -->
+    <div id="touch" hidden>
+      <button data-k="left" aria-label="Steer left">◀</button>
+      <button data-k="right" aria-label="Steer right">▶</button>
+      <button data-k="brake" aria-label="Brake">BRAKE</button>
+      <button data-k="gas" aria-label="Gas">GAS</button>
+      <button data-k="repair" aria-label="Repair">FIX</button>
+      <button data-k="camera" aria-label="Change camera">CAM</button>
+      <button data-k="pause" aria-label="Pause">II</button>
+    </div>
+
+    <!-- Main menu -->
+    <div id="menu" class="screen" hidden>
+      <div class="panel">
+        <h1>Car Driving · Best Graphics</h1>
+        <p class="sub">Endless road · 10 weather types · day &amp; night</p>
+        <button data-action="play">▶ Play</button>
+        <button data-action="garage">🚗 Garage</button>
+        <button data-action="settings">⚙ Settings</button>
+        <p class="help">Keyboard: arrows / WASD · Space brake · R repair · C camera · Esc pause<br />
+          Phones and tablets get on-screen buttons. Works offline after the first load.</p>
+      </div>
+    </div>
+
+    <!-- Pause menu -->
+    <div id="pause" class="screen" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button data-action="resume">▶ Resume</button>
+        <button data-action="garage">🚗 Garage</button>
+        <button data-action="settings">⚙ Settings</button>
+        <button data-action="menu">⌂ Main menu</button>
+      </div>
+    </div>
+
+    <!-- Garage -->
+    <div id="garage" class="screen" hidden>
+      <div class="panel">
+        <h2>Garage</h2>
+        <p class="sub">Pick a paint colour. The car changes straight away.</p>
+        <div id="swatches" class="swatches"></div>
+        <button data-action="back">← Back</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings" class="screen" hidden>
+      <div class="panel">
+        <h2>Settings</h2>
+        <div class="label">Graphics quality</div>
+        <div class="row">
+          <button data-quality="low">Low</button>
+          <button data-quality="medium">Medium</button>
+          <button data-quality="high">High</button>
+        </div>
+        <div class="label">Camera</div>
+        <div class="row">
+          <button data-camera="chase">Chase</button>
+          <button data-camera="cockpit">Cockpit</button>
+        </div>
+        <p class="help">High = shadows at 2048, bloom, reflections, 4× anti-aliasing and 650 trees.
+          Use Low if the game stutters.</p>
+        <button data-action="back">← Back</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/game/main.js"></script>
+  </body>
+</html>

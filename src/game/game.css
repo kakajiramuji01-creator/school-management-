@@ -1,0 +1,174 @@
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- overlay screens ---------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.7));
+  text-align: center;
+}
+.screen h1 { margin: 0; font-size: clamp(22px, 4vw, 40px); text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+.screen h2 { margin: 0 0 8px; font-size: 22px; }
+.screen .sub { margin: 0 0 12px; opacity: 0.85; }
+.screen .help { margin-top: 18px; font-size: 13px; opacity: 0.75; max-width: 480px; }
+.panel {
+  background: rgba(12, 16, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 22px 26px;
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: min(360px, 90vw);
+}
+
+button {
+  font: inherit;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  padding: 10px 20px;
+  min-width: 200px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+button:hover { background: rgba(255, 255, 255, 0.22); }
+button:active { transform: scale(0.97); }
+button.selected { background: #ffb020; color: #1a1200; border-color: #ffb020; font-weight: 600; }
+button:focus-visible { outline: 3px solid #ffb020; outline-offset: 2px; }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.row button { min-width: 0; padding: 8px 14px; }
+
+.swatches { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.swatch {
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.3);
+}
+.swatch.selected { border-color: #fff; box-shadow: 0 0 0 3px #ffb020; background-clip: padding-box; }
+
+.label { font-size: 13px; opacity: 0.8; margin-top: 6px; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud .info {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#hud .info b { font-variant-numeric: tabular-nums; }
+#hud .speed {
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  text-align: right;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+#hud .speed span { font-size: 56px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hud .speed small { display: block; font-size: 14px; opacity: 0.8; }
+#hud .keys {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  font-size: 12px;
+  opacity: 0.7;
+  text-align: right;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+#crash {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(190, 20, 20, 0.85);
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 18px;
+}
+#toast {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translate(-50%, -10px);
+  background: rgba(0, 0, 0, 0.55);
+  padding: 8px 16px;
+  border-radius: 999px;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- touch controls ---------- */
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#touch button {
+  position: absolute;
+  pointer-events: auto;
+  min-width: 0;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.18);
+  -webkit-tap-highlight-color: transparent;
+}
+#touch [data-k='left'] { left: 18px; bottom: 24px; }
+#touch [data-k='right'] { left: 116px; bottom: 24px; }
+#touch [data-k='brake'] { right: 116px; bottom: 24px; }
+#touch [data-k='gas'] { right: 18px; bottom: 24px; background: rgba(60, 200, 90, 0.35); }
+#touch [data-k='repair'] { right: 18px; bottom: 124px; width: 64px; height: 64px; font-size: 14px; }
+#touch [data-k='camera'] { right: 92px; bottom: 124px; width: 64px; height: 64px; font-size: 13px; }
+#touch [data-k='pause'] { right: 14px; top: 14px; width: 56px; height: 56px; font-size: 18px; }
+
+@media (max-width: 600px) {
+  #hud .info { font-size: 12px; }
+  #hud .speed span { font-size: 40px; }
+  #hud .keys { display: none; }
+}

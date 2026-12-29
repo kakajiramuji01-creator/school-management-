@@ -42,6 +42,22 @@ npm run dev        # open http://localhost:5173
 Production build: `npm run build` → `dist/` (static, can be hosted anywhere).
 Preview the production build: `npm run preview` (http://localhost:4173).
 
+## 🚗 Car Driving Game (`/game.html` — standalone, no login)
+
+A browser 3D driving game with a "best graphics" setup: PBR materials, procedural sky with a sun
+that moves, soft shadows, reflections from the sky, bloom, ACES tone mapping and 4× anti-aliasing.
+Ten weather types cycle every 1.5 km (sunny, golden hour, green rain, fog, cherry blossom, sunset,
+starry night, night rain, snowfall, snowy night), with leaves, petals, rain and snow.
+
+- Open `http://localhost:5173/game.html` after `npm run dev` (or `dist/game.html` after `npm run build`).
+- Controls: arrows / WASD steer and drive, Space brake, **R** repair after a crash, **C** camera, Esc pause.
+  Phones and tablets get on-screen buttons.
+- Garage: pick the paint colour. Settings: Low / Medium / High quality and chase / cockpit camera.
+- Saved in this browser only (`localStorage` key `car-game:v1`): quality, colour, camera, best distance.
+- Code: `src/game/` (`logic.mjs` = pure physics and weather rules, `graphics.js` = renderer and post-processing,
+  `world.js` = road, trees, lamps, traffic, `weather.js` = weather blending and particles, `car.js`, `ui.js`, `input.js`).
+  Logic is unit-tested in `test/car-game.test.mjs`.
+
 ## Login (demo accounts)
 
 | Role | Username | Password |
