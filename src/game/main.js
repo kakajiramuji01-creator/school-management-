@@ -632,7 +632,7 @@ function randomizeSegment(seg) {
       f.material = pick(autumnMats);
     }
   });
-  seg.userData.tower.visible = (segCounter++ % 5 === 2);
+  seg.userData.tower.visible = (segCounter++ % 5 === 2) && seg.position.z < -150; // never right at the spawn/menu spot
 }
 
 for (let i = 0; i < SEG_COUNT; i++) {
@@ -1463,9 +1463,9 @@ function updateWorld(dt) {
   sun.target.position.set(player.position.x, 0, pz - 30);
   sun.target.updateMatrixWorld();
 
-  /* traffic movement */
+  /* traffic movement (frozen in menu/garage/pause so shots stay clean) */
   trafficGroup.visible = S.traffic;
-  if (S.traffic) {
+  if (S.traffic && mode === 'driving') {
     traffic.forEach((t) => {
       t.mesh.position.z += (t.oncoming ? t.speed : -t.speed) * dt;
       t.mesh.userData.wheels.forEach((w) => { w.rotation.x -= ((t.oncoming ? -t.speed : t.speed) * dt) / 0.34; });
@@ -1486,13 +1486,14 @@ function updateCamera(dt) {
   const p = player.position;
   let targetPos, lookAt;
   if (mode === 'menu') {
-    menuAngle += dt * 0.12;
-    const mr = 8.5 + Math.sin(clock.elapsedTime * 0.3) * 1.3;
-    targetPos = new THREE.Vector3(p.x + Math.sin(menuAngle) * mr, 2.3 + Math.sin(clock.elapsedTime * 0.23) * 0.55, p.z + Math.cos(menuAngle) * mr);
-    lookAt = new THREE.Vector3(p.x, 0.8, p.z);
+    /* slow front-arc dolly: swings gently across the car's nose, never through the bridge */
+    const ma = 3.0 + Math.sin(clock.elapsedTime * 0.16) * 0.85;
+    const mr = 7.3 + Math.sin(clock.elapsedTime * 0.11) * 0.7;
+    targetPos = new THREE.Vector3(p.x + Math.sin(ma) * mr, 2.1 + Math.sin(clock.elapsedTime * 0.2) * 0.4, p.z + Math.cos(ma) * mr);
+    lookAt = new THREE.Vector3(p.x - 1.4, 0.8, p.z - 0.5); // car sits right-of-centre, clear of the text panel
   } else if (mode === 'garage') {
     if (garageRotate) garageAngle += dt * 0.55;
-    targetPos = new THREE.Vector3(p.x + Math.sin(garageAngle) * 8.2, 2.3, p.z + Math.cos(garageAngle) * 8.2);
+    targetPos = new THREE.Vector3(p.x + Math.sin(garageAngle) * 7.2, 2.3, p.z + Math.cos(garageAngle) * 7.2);
     lookAt = new THREE.Vector3(p.x, 0.75, p.z - 0.3);
   } else if (mode === 'paused' || mode === 'settings' || mode === 'help') {
     const off = CAM_OFFSETS[S.camera] || CAM_OFFSETS[0];
