@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { currentUser, login } from '../lib/auth.js';
 import { useDb } from '../lib/useDb.js';
 import { Btn, Field, Input } from '../components/ui.jsx';
