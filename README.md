@@ -34,6 +34,28 @@ Preview build: `npm run preview`.
   your speed), guardrails, distance counter. Engine, music, horn and crash sounds
   are synthesized live with WebAudio — no audio files needed.
 
+## Rendering & feel (the fine-tuning layer)
+
+- **Realistic geometry** — rounded-edge car bodies, brake discs, quad lamps,
+  splitters/diffusers/mirrors, three tree types, lamp posts, rocky jittered
+  mountains with snow caps.
+- **PBR materials** — procedural canvas textures (asphalt grain, ground, concrete),
+  clearcoat car paint, environment-map reflections on glass/chrome/paint.
+- **Lighting / GI feel** — image-based lighting baked from the sky (PMREM),
+  ACES tone mapping, soft shadows + contact-shadow blobs under every vehicle.
+- **Reflections** — real-time planar mirror render under the wet road surface, so
+  cars and trees reflect on the asphalt like the screenshots (toggle in
+  Settings → Picture → Road reflections).
+- **Physics & animation** — speed-sensitive steering, suspension pitch/roll and
+  road bob, drift smoke, crash sparks, falling autumn leaves, animated bike rider.
+- **Cinematic camera & post** — new *Cinematic* camera (auto tracking shots),
+  bloom + colour grade + vignette + film grain pass; slow dolly in the main menu.
+- **Spatial audio** — passing cars whoosh past left↔right (Doppler sweep),
+  speed-reactive wind, drift tyre-skid, all through a master compressor.
+  Toggle in Settings → Sound → Spatial audio.
+- **Quality control** — live FPS chip on the HUD; Graphics = Auto watches FPS
+  and steps pixel ratio / post-effects / reflections down (and back up) automatically.
+
 ## Controls
 
 | Key | Action |
