@@ -172,9 +172,10 @@ body.touch-large .touch-btn{width:96px;height:96px;font-size:30px}
   .pause-overlay{padding-bottom:80px}
   .garage-panel{top:12px;right:12px;left:12px;width:auto;padding:20px}
   .garage-name{font-size:28px}
-  .speedo{width:140px;height:140px;right:16px;bottom:16px}
+  .speedo{width:140px;height:140px;right:16px;bottom:196px}
+  .speedo-mini{bottom:196px;right:16px}
   .speedo-speed{font-size:32px}
-  .hud-left{left:16px;bottom:16px}
+  .hud-left{left:16px;bottom:100px}
   .menu-hero{margin:0 auto;text-align:center;width:92vw}
   .menu-logo{margin:0 auto}
   .brand-name.big,.brand-tld.big{font-size:26px}
@@ -183,5 +184,6 @@ body.touch-large .touch-btn{width:96px;height:96px;font-size:30px}
   .settings-tab{font-size:13px}
   .set-row{font-size:15px;padding:12px 10px}
   .step-val{min-width:76px;font-size:14px}
-  .hint-bar{bottom:16px;width:96vw}
+  .hint-bar{bottom:14px;width:98vw;gap:6px}
+  .hint-pill{font-size:11px;padding:6px 12px}
 }

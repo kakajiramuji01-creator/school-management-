@@ -584,9 +584,9 @@ function makeSegment() {
   /* centre median with autumn bushes (like the screenshot bridge) */
   seg.add(rbox(2.1, 0.24, SEG_LEN, 0.09, M.concrete, 0, 0.12, 0));
   for (let i = 0; i < 7; i++) {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(0.7, 1.15), 1), pick(autumnMats));
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(0.55, 0.9), 1), pick(autumnMats));
     bush.scale.y = 0.65;
-    bush.position.set(rand(-0.45, 0.45), 0.45, -SEG_LEN / 2 + 4 + i * (SEG_LEN - 8) / 6 + rand(-1.5, 1.5));
+    bush.position.set(rand(-0.3, 0.3), 0.45, -SEG_LEN / 2 + 4 + i * (SEG_LEN - 8) / 6 + rand(-1.5, 1.5));
     bush.castShadow = true; seg.add(bush); foliage.push(bush);
   }
 
@@ -718,12 +718,20 @@ const backdrop = new THREE.Group();
 scene.add(backdrop);
 
 /* ---- Wet-road planar reflections (real-time mirror render, ray-tracing style) ---- */
+const WetRoadShader = {
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
+  vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main(){ vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main(){ vec4 refl = texture2DProj(tDiffuse, vUv); gl_FragColor = vec4(refl.rgb * color * 1.8, 0.82); }',
+};
 const reflector = new Reflector(new THREE.PlaneGeometry(16.4, 560), {
   clipBias: 0.003,
   textureWidth: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
   textureHeight: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  color: 0x8f99a2,
+  color: 0x9aa6b0,
+  shader: WetRoadShader,
 });
+reflector.material.transparent = true;
+reflector.material.depthWrite = false;
 reflector.rotation.x = -Math.PI / 2;
 reflector.position.y = 0.008;
 reflector.renderOrder = 1;
@@ -1411,6 +1419,17 @@ function updateDriving(dt) {
     player.position.x = Math.sign(player.position.x) * railX;
     if (Math.abs(speed) > 8) { speed *= (1 - 0.5 * dt); shakeTime = Math.max(shakeTime, 0.12); }
   }
+  /* median barrier is solid — scrape along it, never climb or cross it */
+  const medHalf = 2.0;
+  if (Math.abs(player.position.x) < medHalf) {
+    const side = player.position.x >= 0 ? 1 : -1;
+    player.position.x = side * medHalf;
+    if (Math.abs(speed) > 6) {
+      speed *= (1 - 1.3 * dt);
+      shakeTime = Math.max(shakeTime, 0.16);
+      if (Math.random() < dt * 7) spawnSparks(player.position.x - side * 0.95, 0.5, player.position.z - 1.2);
+    }
+  }
 
   player.position.z -= speed * dt;
   odo += Math.abs(speed) * dt;
@@ -1568,8 +1587,8 @@ function updateCamera(dt) {
   }
 }
 const CAM_OFFSETS = [
-  [0, 3.1, 9.0],     // Chase
-  [0, 1.9, 5.4],     // Near
+  [0, 2.7, 7.6],     // Chase
+  [0, 1.8, 4.7],     // Near
   [0, 1.28, -1.1],   // Hood
   [0, 5.6, 13.5],    // Far
   [0, 21, 0.6],      // Top
