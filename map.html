@@ -4,8 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Google 3D Map Drive</title>
+    <link rel="stylesheet" href="./src/maps/maps.css" />
+    <style>
+      /* Shown until the page script starts. Tells the user what to check if the page stays blank. */
+      #boot-msg { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 24px;
+        background: #0b1220; color: #e5e7eb; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+      body[data-booted] #boot-msg { display: none; }
+    </style>
+    <script>
+      window.addEventListener('error', function (e) {
+        var m = document.getElementById('boot-msg');
+        if (m) m.textContent = 'Error: ' + (e.message || e) + ' (F12 → Console mein poori error dekho)';
+      });
+      setTimeout(function () {
+        if (document.body.dataset.booted) return;
+        var m = document.getElementById('boot-msg');
+        if (m) m.innerHTML = 'Page script nahi chala. Ye page http preview link se kholo (file:// se nahi),<br>phir F12 → Console mein error dekho.';
+      }, 6000);
+    </script>
   </head>
   <body>
+    <div id="boot-msg">Google 3D Drive load ho raha hai…</div>
     <div id="map-wrap"></div>
 
     <aside id="panel">

@@ -1,4 +1,4 @@
-import './game.css';
+document.body.dataset.booted = '1'; // page script ran (see boot-msg in game.html)
 import * as THREE from 'three';
 import * as L from './logic.mjs';
 import { Graphics, QUALITY } from './graphics.js';

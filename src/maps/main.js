@@ -1,6 +1,6 @@
 // Google Photorealistic 3D Maps driving mode (map.html).
 // Two drive modes: free drive (WASD / arrows) and route follow (Routes API).
-import './maps.css';
+document.body.dataset.booted = '1'; // page script ran (see boot-msg in map.html)
 import { buildPath } from './geo.mjs';
 import { createDrive, stepFree, stepRoute } from './drive.mjs';
 import { searchPlaces, computeRoute } from './api.mjs';
