@@ -54686,6 +54686,23 @@ function webglCheck(){
 }
 window.addEventListener('error',e=>showBootError(e.message||'script error'));
 window.addEventListener('unhandledrejection',e=>showBootError((e.reason&&e.reason.message)||String(e.reason)));
+// Detect GPU capability and pick a sensible default quality so weak devices do
+// not try to run ULTRA (planar reflections + bloom + many lights) and lag.
+function detectQuality(){
+ try{
+  const c=document.createElement('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');
+  if(!gl)return 0;
+  const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+  const r=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL).toLowerCase():'';
+  // integrated / mobile / software GPUs -> LOW; discrete GPUs -> MEDIUM+
+  const weak=/intel|mali|adreno|powervr|swiftshader|software|llvmpipe|geforce.*[m]|r[5-9]\d{2}.*mobile/.test(r);
+  const maxTex=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if(weak||maxTex<8192)return 0;
+  // discrete desktop GPU
+  if(/nvidia|radeon|geforce|rtx|rx [6-9]/.test(r))return 2;
+  return 1;
+ }catch(e){return 1}}
+try{const qq=detectQuality();const sel=$('q');if(sel&&document.activeElement!==sel)sel.value=String(qq)}catch{}
 // Capture every console.error so that if the game fails to start, the exact
 // cause (e.g. a three.js shader-compile error) is shown instead of a generic
 // "failed to start".
@@ -54723,7 +54740,9 @@ ren.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(ren.domElement
 ren.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();showBootError('Graphics context lost.<br>Restart the game (refresh the page).')},false);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(65,1,.5,900);
 const comp=new EffectComposer(ren);comp.addPass(new RenderPass(scene,cam));
-const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.7,.4,.85);comp.addPass(bloom);comp.addPass(new OutputPass());
+// Bloom: resolution scaled by the initial quality tier (rebuilt on track change).
+const bloomRes=[128,256,256][+($('q')?$('q').value:1)];
+const bloom=new UnrealBloomPass(new THREE.Vector2(bloomRes,bloomRes),.7,.4,.85);comp.addPass(bloom);comp.addPass(new OutputPass());
 // COLOR GRADING: tint / shade / saturation / barrel warp + vignette
 // Built defensively: if the custom GLSL fails to compile on this GPU/driver,
 // we fall back to no grade pass so the game still runs.
@@ -54841,8 +54860,8 @@ function build(){
  scene.background=new THREE.Color(C.sky);scene.fog=new THREE.Fog(C.sky,80,C.rain?330:520);if(grade){grade.uniforms.tint.value.set(...C.tint);grade.uniforms.shade.value.set(...[[0,.05,.09],[.08,.02,-.02],[-.01,.02,.06],[.03,.01,-.02],[0,.02,.05]][cat]);grade.uniforms.sat.value=[1.25,1.15,.75,1.1,.9][cat]}
  world.add(new THREE.HemisphereLight(C.sky,C.gnd,1.4));const sun=new THREE.DirectionalLight(cat==1?0xffaa55:0xffffff,C.sun);sun.position.set(100,80,40);world.add(sun);
  const floor=new THREE.PlaneGeometry(1400,1400);
- if(C.wet){const rs=[256,512,1024][q];mirror=new Reflector(floor,{color:0x555a66,textureWidth:rs,textureHeight:rs});}
- else mirror=new THREE.Mesh(floor,std({color:C.gnd,roughness:1}));
+ if(C.wet&&q>=1){const rs=[256,512,1024][q];mirror=new Reflector(floor,{color:0x555a66,textureWidth:rs,textureHeight:rs});}
+ else mirror=new THREE.Mesh(floor,std({color:C.wet?0x1a1d24:C.gnd,roughness:C.wet?.35:1,metalness:C.wet?.6:0}));
  mirror.rotation.x=-Math.PI/2;mirror.position.y=-.05;world.add(mirror);
  const pos=[],uv=[],nor=[],ix=[];
  for(let i=0;i<=N;i++){const j=mod(i);for(const s of[-1,1]){const p=P[j].clone().addScaledVector(side(j),s*W);pos.push(p.x,0,p.z);nor.push(0,1,0);uv.push((s+1)/2,i/N*Math.round(len/14))}if(i<N){const a=i*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}}
@@ -54866,11 +54885,12 @@ function build(){
   else if(C.prop=='box'){o.rotation.y=head(s);o.position.y=1.3+Math.floor(R()*3)*2.6;return[0xb03a2e,0x1f6f8b,0xc98a12,0x3b7a3b][R()*4|0]}else o.scale.setScalar(.6+R())});
  // neon arches / start gate
  for(let i=0;i<(cat==0?8:1);i++){const k=i*N/8,a=new THREE.Group(),m=glow(i%2?0xff00aa:0x00ffee,4);box(a,.4,8,.4,m,-W-1,4);box(a,.4,8,.4,m,W+1,4);box(a,W*2+2.4,.5,.4,m,0,8);a.position.copy(at(k,0));a.rotation.y=head(k);world.add(a);
-  // EMITSIVE LIGHTS: real point lights from the neon arches
-  if(i%4===0){const L=new THREE.PointLight(cat==0?(i%2?0xff00aa:0x00ffee):0xffcc88,420,80,2);L.position.copy(a.position);L.position.y=7.5;world.add(L);neonLights.push({l:L,base:420})}}
- rain=null;if(C.rain){const n=[800,2000,4000][q],a=new Float32Array(n*3).map((_,i)=>i%3==1?Math.random()*30:(Math.random()-.5)*60);
+  // EMITSIVE LIGHTS: real point lights from the neon arches. Capped to 2 real
+  // lights (each adds shader cost); the rest rely on emissive glow materials.
+  if(i%4===0&&neonLights.length<2){const L=new THREE.PointLight(cat==0?(i%2?0xff00aa:0x00ffee):0xffcc88,420,80,2);L.position.copy(a.position);L.position.y=7.5;world.add(L);neonLights.push({l:L,base:420})}}
+ rain=null;if(C.rain){const n=[350,1200,3000][q],a=new Float32Array(n*3).map((_,i)=>i%3==1?Math.random()*30:(Math.random()-.5)*60);
   rain=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(a,3)),new THREE.PointsMaterial({color:0x9bc,size:.12}));rain.frustumCulled=false;world.add(rain)}
- bloom.strength=[.35,.65,.9][q]*(C.sun>1.5?.5:1);ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1,1.6][q]));resize();
+ bloom.strength=[.35,.65,.9][q]*(C.sun>1.5?.5:1);bloom.setSize([128,256,256][q],[128,256,256][q]);ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1,1.6][q]));resize();
  // CHARACTERS: pedestrian crowd walking the sidewalks (procedural instancing + GPU walk cycle)
  peds=[];const np=[50,90,150][q],pc=new THREE.Color();
  pedBody=new THREE.InstancedMesh(makePedBody(),pedMat,np);pedBody.frustumCulled=false;
@@ -54884,7 +54904,10 @@ function build(){
  if(pedBody.instanceColor)pedBody.instanceColor.needsUpdate=true;
  const pm=makeCar(car,color,matte);world.add(pm);seat(pm,car,drv);
  hero=makeDriver(drv,false);hero.position.copy(at(2,-3+2));hero.rotation.y=head(2);world.add(hero);
- garage=new Reflector(new THREE.CircleGeometry(7,48),{color:0x667088,textureWidth:[256,512,1024][q],textureHeight:[256,512,1024][q]});garage.rotation.x=-Math.PI/2;garage.position.copy(at(2,-3));garage.position.y=.02;world.add(garage);
+ // Garage reflection: planar Reflector only at MEDIUM/ULTRA (it renders the
+ // whole scene a second time each frame). At LOW, use a plain dark disc so the
+ // game stays smooth while keeping the emissive ring + glow light.
+ garage=q>=1?new Reflector(new THREE.CircleGeometry(7,48),{color:0x667088,textureWidth:[256,512,1024][q],textureHeight:[256,512,1024][q]}):new THREE.Mesh(new THREE.CircleGeometry(7,48),std({color:0x222838,roughness:.4,metalness:.6,emissive:0x002233,emissiveIntensity:.3}));garage.rotation.x=-Math.PI/2;garage.position.copy(at(2,-3));garage.position.y=.02;world.add(garage);
  const ring=new THREE.Mesh(new THREE.TorusGeometry(7,.08,8,64),glow(0x00ffee,4));ring.rotation.x=Math.PI/2;ring.position.copy(garage.position);world.add(ring);garage.userData.ring=ring;
  // emissive glow light for the garage ring
  const gL=new THREE.PointLight(0x00ffee,140,26,2);gL.position.copy(garage.position);gL.position.y=2.2;world.add(gL);neonLights.push({l:gL,base:140});
