@@ -16,7 +16,7 @@
         <span id="weather"></span>
       </div>
       <div class="speed"><span id="speed">0</span><small>km/h</small></div>
-      <div class="keys">← → steer · ↑ gas · ↓ / Space brake · R repair · C camera · Esc pause</div>
+      <div class="keys">← → steer · ↑ gas · ↓ / Space brake · R repair · C camera · M sound · Esc pause</div>
       <div id="crash" class="crash" hidden>CRASHED — press R to repair</div>
       <div id="toast"></div>
     </div>
@@ -37,10 +37,11 @@
       <div class="panel">
         <h1>Car Driving · Best Graphics</h1>
         <p class="sub">Endless road · 10 weather types · day &amp; night</p>
-        <button data-action="play">▶ Play</button>
+        <button id="play-btn" data-action="play" disabled>▶ Play</button>
+        <p id="loading-note" class="help" hidden>Loading the 3D car model…</p>
         <button data-action="garage">🚗 Garage</button>
         <button data-action="settings">⚙ Settings</button>
-        <p class="help">Keyboard: arrows / WASD · Space brake · R repair · C camera · Esc pause<br />
+        <p class="help">Keyboard: arrows / WASD · Space brake · R repair · C camera · M sound · Esc pause<br />
           Phones and tablets get on-screen buttons. Works offline after the first load.</p>
       </div>
     </div>
@@ -81,6 +82,8 @@
           <button data-camera="chase">Chase</button>
           <button data-camera="cockpit">Cockpit</button>
         </div>
+        <div class="label">Sound (engine, wind, rain, crash)</div>
+        <button id="sound-btn" data-action="sound">🔊 Sound: On</button>
         <p class="help">High = shadows at 2048, bloom, reflections, 4× anti-aliasing and 650 trees.
           Use Low if the game stutters.</p>
         <button data-action="back">← Back</button>

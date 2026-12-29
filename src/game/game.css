@@ -64,6 +64,7 @@ button {
 button:hover { background: rgba(255, 255, 255, 0.22); }
 button:active { transform: scale(0.97); }
 button.selected { background: #ffb020; color: #1a1200; border-color: #ffb020; font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 button:focus-visible { outline: 3px solid #ffb020; outline-offset: 2px; }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }

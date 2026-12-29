@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as L from './logic.mjs';
+import toyCarUrl from './assets/ToyCar.glb?url';
 
 export const PAINTS = {
   red: 0xc62828,
@@ -37,8 +39,75 @@ const mats = {
   tail: new THREE.MeshStandardMaterial({ color: 0x600000, emissive: 0xff1010, emissiveIntensity: 0.8 }),
 };
 
-/** Low-poly but well-lit car: body, glass cabin, wheels, lights. Forward is -z. */
+// ---------- real 3D model (Khronos ToyCar, CC0) ----------------------------
+// Loaded once at start-up. If loading fails the game falls back to the box car below.
+const CAR_LENGTH = 4.3; // metres, the model is scaled to this length
+let template = null; // normalised model, forward = -z, bottom on y = 0
+
+/** Load and normalise the car model. Resolves to null if it can't be loaded. */
+export async function loadCarTemplate() {
+  const gltf = await new GLTFLoader().loadAsync(toyCarUrl);
+  const root = gltf.scene;
+
+  // Keep only the body and glass. The "Fabric" mesh is a large sheen cloth that
+  // surrounds the car, and the cameras are editor helpers; both are removed.
+  const drop = [];
+  root.traverse((o) => {
+    if (o.name === 'Fabric' || o.isCamera) drop.push(o);
+  });
+  for (const o of drop) o.parent?.remove(o);
+
+  const wrapper = new THREE.Group();
+  wrapper.add(root);
+  wrapper.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const centre = box.getCenter(new THREE.Vector3());
+  // In this file the car's length runs along z (the root node rotates it upright).
+  const k = CAR_LENGTH / size.z;
+  root.position.set(-centre.x, -box.min.y, -centre.z);
+  wrapper.scale.setScalar(k);
+
+  // In this file the front of the car is -z (headlights and bumper; the tail fin is at +z).
+  // That already matches the game's forward direction, so no extra rotation is needed.
+  const model = new THREE.Group();
+  model.add(wrapper);
+
+  model.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.userData.partName = o.material?.name;
+    }
+  });
+  return model;
+}
+
+/** Called once after loadCarTemplate(). Pass null to keep the box car. */
+export function setCarTemplate(model) {
+  template = model;
+}
+
+function applyPaint(group, hex) {
+  const paint = paintMat(hex);
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData.partName === 'Glass') o.material = mats.glass;
+    else o.material = paint; // body parts
+  });
+}
+
+/** Car model for the given paint colour. Uses the 3D model when it is loaded. */
 export function buildCarMesh(hex) {
+  if (template) {
+    const group = template.clone(true);
+    applyPaint(group, hex);
+    return { group, wheels: [] };
+  }
+  return buildBoxCar(hex);
+}
+
+/** Low-poly fallback: body, glass cabin, wheels, lights. Forward is -z. */
+function buildBoxCar(hex) {
   const group = new THREE.Group();
   const paint = paintMat(hex);
   const add = (geo, mat, x, y, z) => {

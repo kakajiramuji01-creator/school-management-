@@ -60,6 +60,17 @@ export class UI {
     this.hudEl.hidden = !visible;
   }
 
+  /** While the car model loads, Play is disabled and a note is shown. */
+  setLoading(loading) {
+    const play = document.getElementById('play-btn');
+    play.disabled = loading;
+    document.getElementById('loading-note').hidden = !loading;
+  }
+
+  setSound(on) {
+    document.getElementById('sound-btn').textContent = on ? '🔊 Sound: On' : '🔇 Sound: Off';
+  }
+
   setTouch(visible) {
     this.touchEl.hidden = !visible;
   }

@@ -53,7 +53,12 @@ starry night, night rain, snowfall, snowy night), with leaves, petals, rain and 
 - Controls: arrows / WASD steer and drive, Space brake, **R** repair after a crash, **C** camera, Esc pause.
   Phones and tablets get on-screen buttons.
 - Garage: pick the paint colour. Settings: Low / Medium / High quality and chase / cockpit camera.
-- Saved in this browser only (`localStorage` key `car-game:v1`): quality, colour, camera, best distance.
+- Real 3D car: Khronos **ToyCar** model (`src/game/assets/ToyCar.glb`), public domain (CC0), by Guido Odendahl;
+  materials adjusted by Eric Chadwick. Paint colour from the garage is applied to it. The box car is the fallback if loading fails.
+- Sound (no audio files, made with the Web Audio API): engine pitch follows speed and throttle, wind, rain on wet weather,
+  crash thump, repair chime. Toggle with **M** or in Settings.
+- Open from the school app: the sidebar and login page both have a "Car Driving Game" link.
+- Saved in this browser only (`localStorage` key `car-game:v1`): quality, colour, camera, sound, best distance.
 - Code: `src/game/` (`logic.mjs` = pure physics and weather rules, `graphics.js` = renderer and post-processing,
   `world.js` = road, trees, lamps, traffic, `weather.js` = weather blending and particles, `car.js`, `ui.js`, `input.js`).
   Logic is unit-tested in `test/car-game.test.mjs`.

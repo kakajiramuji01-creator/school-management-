@@ -7,11 +7,11 @@ const KEY_ACTIONS = {
   ArrowDown: 'brake', KeyS: 'brake', Space: 'brake',
 };
 // These fire once per press.
-const KEY_EDGES = { KeyR: 'repair', KeyC: 'camera', Escape: 'pause', KeyP: 'pause' };
+const KEY_EDGES = { KeyR: 'repair', KeyC: 'camera', Escape: 'pause', KeyP: 'pause', KeyM: 'sound' };
 
 export function createInput() {
   const held = new Set();
-  const edges = { repair: false, camera: false, pause: false };
+  const edges = { repair: false, camera: false, pause: false, sound: false };
   let prevButtons = [];
 
   addEventListener('keydown', (e) => {
@@ -71,8 +71,9 @@ export function createInput() {
         repair: edges.repair,
         camera: edges.camera,
         pause: edges.pause,
+        sound: edges.sound,
       };
-      edges.repair = edges.camera = edges.pause = false;
+      edges.repair = edges.camera = edges.pause = edges.sound = false;
       return out;
     },
   };

@@ -3,6 +3,9 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { currentUser, logout, ROLE_LABEL } from '../lib/auth.js';
 import { useDb } from '../lib/useDb.js';
 
+// The car game is a standalone page (game.html), so it is a plain link, not a route.
+const GAME_LINK = { href: 'game.html', label: 'Car Driving Game', icon: '🚗', external: true };
+
 const NAV = {
   admin: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
@@ -15,6 +18,7 @@ const NAV = {
     { to: '/exams', label: 'Exams & Results', icon: '📝' },
     { to: '/leaves', label: 'Leaves', icon: '🌴' },
     { to: '/settings', label: 'Settings', icon: '⚙️' },
+    GAME_LINK,
   ],
   teacher: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
@@ -23,6 +27,7 @@ const NAV = {
     { to: '/attendance', label: 'Attendance', icon: '✅' },
     { to: '/exams', label: 'Marks Entry', icon: '📝' },
     { to: '/leaves', label: 'My Leaves', icon: '🌴' },
+    GAME_LINK,
   ],
   student: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
@@ -32,6 +37,7 @@ const NAV = {
     { to: '/fees', label: 'My Fees', icon: '💰' },
     { to: '/exams', label: 'My Results', icon: '📝' },
     { to: '/leaves', label: 'My Leaves', icon: '🌴' },
+    GAME_LINK,
   ],
 };
 
@@ -39,7 +45,21 @@ function NavList({ role, onNavigate }) {
   const items = NAV[role] || NAV.student;
   return (
     <nav className="flex flex-col gap-1 px-3">
-      {items.map((it) => (
+      {items.map((it) =>
+        it.external ? (
+          <a
+            key={it.href}
+            href={it.href}
+            target="_blank"
+            rel="noopener"
+            onClick={onNavigate}
+            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+          >
+            <span aria-hidden>{it.icon}</span>
+            {it.label}
+            <span aria-hidden className="ml-auto text-xs opacity-60">↗</span>
+          </a>
+        ) : (
         <NavLink
           key={it.to}
           to={it.to}
@@ -56,7 +76,8 @@ function NavList({ role, onNavigate }) {
           <span aria-hidden>{it.icon}</span>
           {it.label}
         </NavLink>
-      ))}
+        ),
+      )}
     </nav>
   );
 }

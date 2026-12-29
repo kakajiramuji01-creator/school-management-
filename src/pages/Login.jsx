@@ -116,6 +116,15 @@ export default function Login() {
             🏢 Mera Virtual Office Kholo →
           </Link>
           <p className="mt-1.5 text-xs text-slate-400">Bina login ke apna virtual office chalao — agents, files aur library ke saath</p>
+          <a
+            href="game.html"
+            target="_blank"
+            rel="noopener"
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:bg-slate-700"
+          >
+            🚗 Car Driving Game Kholo ↗
+          </a>
+          <p className="mt-1.5 text-xs text-slate-400">3D driving game — 10 weather, din-raat, best graphics (bina login ke)</p>
         </div>
       </div>
     </div>

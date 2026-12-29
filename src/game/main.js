@@ -4,10 +4,11 @@ import * as L from './logic.mjs';
 import { Graphics, QUALITY } from './graphics.js';
 import { World } from './world.js';
 import { Weather } from './weather.js';
-import { PlayerCar, buildCarMesh, PAINTS, TRAFFIC_COLORS } from './car.js';
+import { PlayerCar, buildCarMesh, PAINTS, TRAFFIC_COLORS, loadCarTemplate, setCarTemplate } from './car.js';
 import { createInput } from './input.js';
 import { UI } from './ui.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { Sound } from './sound.js';
 
 // Modes: 'menu' | 'playing' | 'paused' | 'garage' | 'settings'
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -16,14 +17,16 @@ const settings = loadSettings(isTouch ? 'low' : 'medium');
 const g = new Graphics(document.getElementById('scene'));
 const world = new World(g.scene);
 const weather = new Weather(g, world);
-const player = new PlayerCar(g.scene, PAINTS[settings.color] ?? PAINTS.red);
+const sound = new Sound(settings.sound);
 const input = createInput();
+let player = null; // created once the car model has loaded
+let ready = false;
 const ui = new UI({
   onAction: handleAction,
   onColor: (name) => {
     settings.color = name;
     saveSettings(settings);
-    player.setColor(PAINTS[name]);
+    player?.setColor(PAINTS[name]);
     ui.setSelectedColor(name);
   },
   onQuality: (name) => setQuality(name),
@@ -35,14 +38,19 @@ const ui = new UI({
 });
 
 const car = L.createCar();
-const traffic = TRAFFIC_COLORS.slice(0, 8).map((hex, i) => {
-  const dir = i % 2 === 0 ? -1 : 1;
-  const tr = L.createTraffic(dir, dir < 0 ? L.LANE_ONCOMING : L.LANE_RIGHT);
-  L.respawnTraffic(tr, 0, Math.random);
-  const { group, wheels } = buildCarMesh(hex);
-  g.scene.add(group);
-  return { tr, mesh: group, wheels };
-});
+let traffic = [];
+
+function buildCars() {
+  player = new PlayerCar(g.scene, PAINTS[settings.color] ?? PAINTS.red);
+  traffic = TRAFFIC_COLORS.slice(0, 8).map((hex, i) => {
+    const dir = i % 2 === 0 ? -1 : 1;
+    const tr = L.createTraffic(dir, dir < 0 ? L.LANE_ONCOMING : L.LANE_RIGHT);
+    L.respawnTraffic(tr, 0, Math.random);
+    const { group, wheels } = buildCarMesh(hex);
+    g.scene.add(group);
+    return { tr, mesh: group, wheels };
+  });
+}
 
 let mode = 'menu';
 let returnTo = 'menu';
@@ -93,6 +101,7 @@ function crash() {
   car.crashed = true;
   car.speed = 0;
   shake = 0.8;
+  sound.crash();
   ui.toast('Crash! Press R to repair');
 }
 
@@ -101,14 +110,28 @@ function repair() {
   car.speed = 0;
   car.yaw = 0;
   car.invuln = 3; // a few seconds of safety so you can pull away
+  sound.chime();
   ui.toast('Repaired. Drive on!');
+}
+
+function toggleSound() {
+  settings.sound = !settings.sound;
+  saveSettings(settings);
+  sound.setEnabled(settings.sound);
+  ui.setSound(settings.sound);
+  ui.toast(settings.sound ? 'Sound on' : 'Sound off');
 }
 
 function handleAction(name) {
   switch (name) {
     case 'play':
+      if (!ready) return;
+      sound.start(); // needs the click that starts the game
       startRun();
       setMode('playing');
+      break;
+    case 'sound':
+      toggleSound();
       break;
     case 'resume':
       setMode('playing');
@@ -193,6 +216,7 @@ function updateCamera(dt) {
 function step(dt) {
   const inp = input.read();
 
+  if (inp.sound) toggleSound();
   if (inp.pause) togglePause();
   if (inp.camera) {
     settings.camera = settings.camera === 'chase' ? 'cockpit' : 'chase';
@@ -205,7 +229,7 @@ function step(dt) {
   // Smooth the steering a little so keyboard steering feels natural.
   steer += (inp.steer - steer) * Math.min(1, dt * 8);
 
-  if (mode === 'playing') {
+  if (mode === 'playing' && ready) {
     if (car.crashed) {
       L.stepCar(car, { throttle: 0, brake: 1, steer: 0 }, dt);
     } else {
@@ -230,8 +254,17 @@ function step(dt) {
 
   weather.update(dt, idx, g.camera.position);
   world.update(car.s, dt);
-  world.placeTraffic(traffic.slice(0, world.trafficCount), dt);
-  player.update(car, dt, weather.look.night);
+  sound.update({
+    playing: mode === 'playing' && !car.crashed,
+    speed: car.speed,
+    maxSpeed: L.MAX_SPEED,
+    throttle: inp.throttle,
+    wet: weather.look.wet,
+  });
+  if (ready) {
+    world.placeTraffic(traffic.slice(0, world.trafficCount), dt);
+    player.update(car, dt, weather.look.night);
+  }
   updateCamera(dt);
   g.followSun(carPos);
 
@@ -250,7 +283,9 @@ function step(dt) {
 setQuality(settings.quality);
 ui.setSelectedColor(settings.color);
 ui.setSelectedCamera(settings.camera);
+ui.setSound(settings.sound);
 ui.setTouch(false);
+ui.setLoading(true);
 setMode('menu');
 
 let last = performance.now();
@@ -260,6 +295,16 @@ g.renderer.setAnimationLoop((now) => {
   step(dt);
   g.render();
 });
+
+// Load the 3D car model, then build the cars. If it fails, the box car is used.
+loadCarTemplate()
+  .then((model) => setCarTemplate(model))
+  .catch((err) => console.warn('Car model failed to load, using the box car.', err))
+  .finally(() => {
+    buildCars();
+    ready = true;
+    ui.setLoading(false);
+  });
 
 // Pause automatically if the player switches tabs.
 document.addEventListener('visibilitychange', () => {
