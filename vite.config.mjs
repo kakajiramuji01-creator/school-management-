@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 // Web build (used for the live preview and static hosting).
 // Desktop (Electron) packaging reuses the same dist/ output.
-// Two pages: the school app (index.html) and the standalone car game (game.html).
+// Pages: the school app (index.html), the standalone car game (game.html) and the Google 3D map drive (map.html).
 export default defineConfig({
   plugins: [react()],
   base: './',
@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         game: fileURLToPath(new URL('./game.html', import.meta.url)),
+        maps: fileURLToPath(new URL('./map.html', import.meta.url)),
       },
     },
   },

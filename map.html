@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Google 3D Map Drive</title>
+  </head>
+  <body>
+    <div id="map-wrap"></div>
+
+    <aside id="panel">
+      <h1>🗺️ Google 3D Drive</h1>
+
+      <section id="key-box" hidden>
+        <p class="hint">Apni Google Maps API key daalo. Ye sirf is browser (localStorage) mein save hogi, repo mein nahi.</p>
+        <input id="key" type="password" autocomplete="off" placeholder="AIza..." />
+        <div class="row">
+          <button id="save-key" type="button" class="primary">Save key</button>
+          <button id="clear-key" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section>
+        <label for="q-start">Start location</label>
+        <div class="row">
+          <input id="q-start" type="search" placeholder="e.g. Clock Tower Jodhpur" />
+          <button id="go-start" type="button">Search</button>
+        </div>
+        <ul id="res-start" class="results"></ul>
+      </section>
+
+      <section>
+        <label for="q-dest">Destination (route ke liye)</label>
+        <div class="row">
+          <input id="q-dest" type="search" placeholder="e.g. Mehrangarh Fort" />
+          <button id="go-dest" type="button">Search</button>
+        </div>
+        <ul id="res-dest" class="results"></ul>
+      </section>
+
+      <section class="actions">
+        <button id="free-btn" type="button" class="primary">Free drive</button>
+        <button id="route-btn" type="button" class="primary">Route drive</button>
+        <button id="stop-btn" type="button">Stop</button>
+      </section>
+
+      <section>
+        <label for="map-mode">Map style</label>
+        <select id="map-mode">
+          <option value="HYBRID" selected>Hybrid (satellite + roads)</option>
+          <option value="SATELLITE">Satellite</option>
+          <option value="ROADMAP">Roadmap</option>
+        </select>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <p class="hint">
+        Keys: W / ↑ gas · S / ↓ brake · A D / ← → steer · Space handbrake.<br />
+        India mein Google ke 3D buildings abhi aam taur par nahi dikhte. Map satellite / road view mein dikhega.
+      </p>
+      <p class="links"><a href="./game.html">← Car game</a></p>
+    </aside>
+
+    <div id="hud" class="hud" aria-live="off"></div>
+
+    <script type="module" src="./src/maps/main.js"></script>
+  </body>
+</html>

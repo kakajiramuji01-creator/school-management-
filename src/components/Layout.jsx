@@ -5,6 +5,8 @@ import { useDb } from '../lib/useDb.js';
 
 // The car game is a standalone page (game.html), so it is a plain link, not a route.
 const GAME_LINK = { href: 'game.html', label: 'Car Driving Game', icon: '🚗', external: true };
+// Google Photorealistic 3D map driving (needs the user's own Google Maps API key).
+const MAP_LINK = { href: 'map.html', label: 'Google 3D Drive', icon: '🗺️', external: true };
 
 const NAV = {
   admin: [
@@ -19,6 +21,7 @@ const NAV = {
     { to: '/leaves', label: 'Leaves', icon: '🌴' },
     { to: '/settings', label: 'Settings', icon: '⚙️' },
     GAME_LINK,
+    MAP_LINK,
   ],
   teacher: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
@@ -28,6 +31,7 @@ const NAV = {
     { to: '/exams', label: 'Marks Entry', icon: '📝' },
     { to: '/leaves', label: 'My Leaves', icon: '🌴' },
     GAME_LINK,
+    MAP_LINK,
   ],
   student: [
     { to: '/', label: 'Dashboard', icon: '📊', end: true },
@@ -38,6 +42,7 @@ const NAV = {
     { to: '/exams', label: 'My Results', icon: '📝' },
     { to: '/leaves', label: 'My Leaves', icon: '🌴' },
     GAME_LINK,
+    MAP_LINK,
   ],
 };
 

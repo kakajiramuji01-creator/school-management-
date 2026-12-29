@@ -63,6 +63,17 @@ starry night, night rain, snowfall, snowy night), with leaves, petals, rain and 
   `world.js` = road, trees, lamps, traffic, `weather.js` = weather blending and particles, `car.js`, `ui.js`, `input.js`).
   Logic is unit-tested in `test/car-game.test.mjs`.
 
+## 🗺️ Google 3D Drive (`/map.html`)
+
+Drive on Google's Photorealistic 3D Maps (Maps JavaScript API, `maps3d` library), linked from the sidebar as "Google 3D Drive".
+
+- You need your **own** Google Maps API key. Paste it on the page; it is saved only in this browser (`localStorage` key `maps3d:googleKey`) and never goes into the repo. Enable: Maps JavaScript API (with 3D Maps), Places API (New), Routes API, and turn on billing in Google Cloud.
+- Search a **start** and a **destination** (Places API New). Then:
+  - **Free drive**: W/A/S/D or arrows, Space = brake. Roam the map from the start point.
+  - **Route drive**: Routes API gives a driving route, drawn as a blue line. The car follows it; you control only the throttle and brake.
+- Coverage limit: in India, Google does **not** show extruded 3D buildings in the photorealistic mesh. You will see satellite or road imagery over 3D terrain instead. Other countries show full 3D buildings.
+- Code: `src/maps/` (`main.js` = page and loop, `drive.mjs` = driving rules, `geo.mjs` = distance, bearing and polyline decoding, `api.mjs` = Places and Routes calls). Tests: `test/maps-geo.test.mjs`.
+
 ## Login (demo accounts)
 
 | Role | Username | Password |
