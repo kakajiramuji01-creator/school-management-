@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 
 /* ============================================================
@@ -1718,12 +1725,19 @@ function animate() {
 /* ============================================================
    INIT
    ============================================================ */
-buildGarageUI();
-refreshGauge();
-refreshPill();
-renderGarage();
-applyGraphics();
-applyTouchSize();
-showMode();
-/* if the user had fullscreen on last time, reflect real state */
-animate();
+function showErr(e) {
+  const b = document.getElementById('errbar');
+  if (b) { b.hidden = false; b.textContent = '⚠ Error: ' + (e && e.message ? e.message : e); }
+  console.error(e);
+}
+try {
+  buildGarageUI();
+  refreshGauge();
+  refreshPill();
+  renderGarage();
+  applyGraphics();
+  applyTouchSize();
+  showMode();
+  /* if the user had fullscreen on last time, reflect real state */
+  animate();
+} catch (e) { showErr(e); }
