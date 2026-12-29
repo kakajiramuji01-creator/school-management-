@@ -97,6 +97,12 @@ kbd{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(
 window.addEventListener('error',function(e){var b=document.getElementById('errbar');if(!b)return;var m=e.message||(e.error&&e.error.message)||'script load error';b.hidden=false;b.textContent='⚠ JS Error: '+m;},true);
 window.addEventListener('unhandledrejection',function(e){var b=document.getElementById('errbar');if(!b)return;b.hidden=false;b.textContent='⚠ JS Error: '+((e.reason&&e.reason.message)||e.reason);});
 </script>
+  <script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
   </head>
   <body>
     <div id="errbar" hidden></div>
@@ -182,9 +188,9 @@ window.addEventListener('unhandledrejection',function(e){var b=document.getEleme
     </section>
 
       <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ============================================================
    MIDNIGHT RACER — 7-Pillar Racing Engine (completed from the
