@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ============================================================
    MIDNIGHT RACER — 7-Pillar Racing Engine (completed from the
@@ -43,7 +38,7 @@ const camPos = new THREE.Vector3(-5, 3.4, -34);
    ============================================================ */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -69,7 +64,7 @@ try {
 scene.add(new THREE.HemisphereLight(0x3b82f6, 0x0f172a, 0.8));
 const moonLight = new THREE.DirectionalLight(0x93c5fd, 2.2);
 moonLight.castShadow = true;
-moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.mapSize.set(1024, 1024);
 moonLight.shadow.camera.near = 5;
 moonLight.shadow.camera.far = 160;
 moonLight.shadow.camera.left = -45; moonLight.shadow.camera.right = 45;
@@ -78,13 +73,6 @@ moonLight.shadow.bias = -0.0005;
 moonLight.shadow.normalBias = 0.03;
 scene.add(moonLight); scene.add(moonLight.target);
 
-/* ---- Post-processing chain (Pillar 6) ---- */
-const composerRT = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
-const composer = new EffectComposer(renderer, composerRT);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.65, 0.55, 0.55);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
 
 /* ============================================================
    PROCEDURAL TEXTURES (Pillar 2: PBR albedo + roughness)
@@ -156,7 +144,7 @@ const winTex = buildingTexture();
 
 /* ---------------- Materials ---------------- */
 const M = {
-  road: new THREE.MeshStandardMaterial({ map: roadTex.map, roughnessMap: roadTex.roughnessMap, bumpMap: roadTex.roughnessMap, bumpScale: 0.03, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 0.82, envMapIntensity: 0.9 }),
+  road: new THREE.MeshStandardMaterial({ map: roadTex.map, roughnessMap: roadTex.roughnessMap, bumpMap: roadTex.roughnessMap, bumpScale: 0.03, roughness: 0.38, metalness: 0.1, envMapIntensity: 1.35 }),
   ground: new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 1, envMapIntensity: 0.2 }),
   sidewalk: new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.9, envMapIntensity: 0.35 }),
   pole: new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.5, metalness: 0.8, envMapIntensity: 0.8 }),
@@ -220,6 +208,13 @@ function buildHeroCar() {
   const tailMat = new THREE.MeshStandardMaterial({ color: 0xff0033, emissive: 0xff1144, emissiveIntensity: 3.5 });
   [-0.72, 0.72].forEach((x) => chassis.add(box(0.38, 0.12, 0.08, headMat, x, 0.62, 2.21)));
   chassis.add(box(1.85, 0.1, 0.08, tailMat, 0, 0.68, -2.21)); // tail bar
+  // cheap glow sprites (bloom ka replacement — almost free)
+  [-0.72, 0.72].forEach((x) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xbfe3ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.scale.set(1.1, 1.1, 1); s.position.set(x, 0.62, 2.32); chassis.add(s);
+  });
+  const tailGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff3355, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }));
+  tailGlow.scale.set(2.6, 0.75, 1); tailGlow.position.set(0, 0.68, -2.32); chassis.add(tailGlow);
 
   // real headlight spotlights
   [-0.7, 0.7].forEach((x) => {
@@ -299,7 +294,7 @@ function buildPoliceBar(g) {
 /* ---------------- Traffic ---------------- */
 const traffic = [];
 const trafficColors = [0x8a93a6, 0x7496b8, 0xb8b0a0, 0x9c7a5a, 0x7d8f6a, 0x706a8a, 0xa66a4a, 0x5f7d8c, 0xc0b49a, 0x8c6a7d, 0x64748b, 0x7f1d1d];
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 10; i++) {
   const truck = i % 5 === 4;
   const len = truck ? 6.4 : rand(4.2, 4.9);
   const mesh = simpleCar(pick(trafficColors), len);
@@ -325,7 +320,7 @@ traffic.forEach((t) => respawnTraffic(t));
 const policeMesh = buildPoliceBar(simpleCar(0x0b0d12, 4.7, true));
 policeMesh.visible = false;
 scene.add(policeMesh);
-const police = { mesh: policeMesh, active: false, speed: 0, x: 0, z: 0, ramCd: 0, levelWhenSpawned: 0 };
+const police = { mesh: policeMesh, active: false, speed: 0, x: 0, z: 0, levelWhenSpawned: 0 };
 function spawnPolice() {
   police.active = true;
   police.levelWhenSpawned = heatLevel;
@@ -349,7 +344,7 @@ function despawnPolice(escaped) {
 /* ============================================================
    WORLD — night city segments (road + sidewalks + buildings + lamps)
    ============================================================ */
-const SEG_LEN = 50, SEG_COUNT = 18, ROAD_W = 22;
+const SEG_LEN = 50, SEG_COUNT = 15, ROAD_W = 22;
 const segments = [];
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1); unitBoxGeo.translate(0, 0.5, 0);
 
@@ -421,16 +416,6 @@ const backdrop = new THREE.Group();
 }
 scene.add(backdrop);
 
-/* ---- Pillar 4: planar reflector UNDER the transparent PBR asphalt ---- */
-const reflector = new Reflector(new THREE.PlaneGeometry(ROAD_W, 560), {
-  clipBias: 0.003,
-  textureWidth: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  textureHeight: Math.round(1024 * Math.min(devicePixelRatio, 1.5)),
-  color: 0x4a5468,
-});
-reflector.rotation.x = -Math.PI / 2;
-reflector.position.y = -0.02;
-scene.add(reflector);
 
 /* ============================================================
    PARTICLES — drift smoke + crash sparks
@@ -534,7 +519,6 @@ function ensureAudio() {
     noiseBuf = makeNoiseBuffer();
     // listener faces +Z (direction of travel), up +Y
     const L = actx.listener;
-    const setL = (fn, v) => { if (typeof fn === 'function') fn.call(L, v); else if (L.positionX) L.positionX.value = v; };
     if (L.positionX) { L.positionX.value = player.position.x; L.positionY.value = 1.1; L.positionZ.value = player.position.z; L.forwardX.value = 0; L.forwardY.value = 0; L.forwardZ.value = 1; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     // engine
     engOsc = actx.createOscillator(); engOsc.type = 'sawtooth';
@@ -569,7 +553,7 @@ function ensureAudio() {
       const g = actx.createGain(); g.gain.value = 0;
       const pan = makePanner(6);
       src.connect(bp); bp.connect(g); g.connect(pan); src.start();
-      trafficVoices.push({ pan, gain: g, bp, assigned: null });
+      trafficVoices.push({ pan, gain: g, bp });
     }
     audioOn = true;
   } catch (e) { actx = null; }
@@ -760,7 +744,6 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
 });
 
 /* ============================================================
@@ -955,7 +938,6 @@ function updateWorld(dt) {
     }
   });
   backdrop.position.z = pz;
-  reflector.position.z = pz + 170;
   moonLight.position.set(player.position.x + 30, 50, pz + 20);
   moonLight.target.position.set(player.position.x, 0, pz);
   moonLight.target.updateMatrixWorld();
@@ -1010,7 +992,7 @@ function updateCamera(dt) {
 /* ============================================================
    HUD + QUALITY CONTROL
    ============================================================ */
-function updateHUD(rpmRatio) {
+function updateHUD() {
   $('speed-val').textContent = Math.round(Math.abs(speed) * 3.6) + ' KM/H';
   let gear;
   if (speed < -0.4) gear = 'R';
@@ -1021,15 +1003,12 @@ function updateHUD(rpmRatio) {
   $('heat-val').style.color = heatLevel >= 3 ? '#f43f5e' : heatLevel >= 1 ? '#fb923c' : '#64748b';
   $('score-val').textContent = Math.round(score).toLocaleString('en-IN');
   $('dist-val').textContent = (odo / 1000).toFixed(1) + ' km';
-  return clamp(rpmRatio, 0.08, 1);
 }
-function fxFullOn() { return S.quality !== 'Low' && autoStage < 2; }
 function applyPixelRatio() {
-  const base = S.quality === 'Low' ? 1 : Math.min(devicePixelRatio, 2);
-  const pr = [base, Math.min(base, 1.25), 1][autoStage] || 1;
+  const base = S.quality === 'Low' ? 1 : Math.min(devicePixelRatio, 1.5);
+  const pr = [base, Math.min(base, 1.15), 1][autoStage] || 1;
   renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
-  composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight);
 }
 function applyQuality() {
   moonLight.castShadow = S.quality !== 'Low';
@@ -1050,10 +1029,9 @@ function animate() {
   if (mode === 'driving') {
     updateDriving(dt);
     updateTraffic(dt);
-    speedRatioNow = clamp(Math.abs(speed) / TOP_SPEED, 0, 1);
     const gProgress = speedRatioNow * 6;
     rpmRatio = Math.abs(speed) < 0.3 && !keys.KeyW && !keys.ArrowUp ? 0.16 + throttleVis * 0.4 : 0.25 + (gProgress % 1) * 0.7;
-    updateHUD(rpmRatio);
+    updateHUD();
   } else if (mode === 'busted') {
     speed = lerp(speed, 0, 1 - Math.exp(-dt * 2));
     player.position.z += speed * dt;
@@ -1090,9 +1068,7 @@ function animate() {
     fpsFrames = 0; fpsTime = 0;
   }
 
-  reflector.visible = fxFullOn();
-  if (fxFullOn()) composer.render();
-  else renderer.render(scene, camera);
+  renderer.render(scene, camera);
 }
 
 /* ---------------- Init ---------------- */
