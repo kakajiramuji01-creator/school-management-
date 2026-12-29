@@ -89,7 +89,7 @@ body.touch-large .touch-btn{width:96px;height:96px;font-size:30px}
 .menu-logo{display:flex;align-items:center;gap:10px;background:var(--cream);border-radius:999px;padding:14px 34px;box-shadow:var(--shadow);width:fit-content}
 .menu-tag{font-size:20px;font-weight:600;text-shadow:0 2px 12px rgba(0,0,0,.5);margin:20px 4px 26px}
 .menu-btns{display:flex;flex-direction:column;gap:12px;width:300px}
-.menu-btn{background:var(--cream);color:var(--navy);font-weight:800;font-size:18px;border-radius:18px;padding:16px 24px;text-align:left;box-shadow:var(--shadow);transition:transform .12s,background .12s}
+.menu-btn{background:var(--cream);color:var(--navy);font-weight:800;font-size:18px;border-radius:18px;padding:16px 24px;text-align:left;box-shadow:var(--shadow);transition:transform .12s,background .12s;display:block;width:100%;text-decoration:none}
 .menu-btn:hover{transform:translateX(6px);background:#fff}
 .menu-btn.primary{background:var(--red);color:#fff}
 .menu-btn.primary:hover{background:var(--red2)}

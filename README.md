@@ -32,7 +32,7 @@ work live on the animated office floor:
   runs locally/offline — no API key or internet needed. Engine: `src/lib/agents.mjs`
   (classify → dialogue → plan → generate → validate → fix), UI: `src/pages/AgentOffice.jsx`.
 
-## 🚗 Maple Drive — 3D Car Game (`/car-game.html`, standalone, no login)
+## 🚗 Maple Drive — 3D Car Game (front page `/`, standalone, no login; school app at `/school.html`)
 
 A full 3D autumn-bridge highway driving game (screenshots-style): endless bridge road with median
 bushes, guardrails, cable-stayed towers, mountains and traffic, built with Three.js in `src/game/`.

@@ -120,7 +120,7 @@ export default function Login() {
 
         <div className="mt-3 text-center">
           <a
-            href="./car-game.html"
+            href="./index.html"
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:brightness-110"
           >
             🚗 Maple Drive Car Game Khelo →
