@@ -3,166 +3,90 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#23224a" />
-    <meta name="description" content="Maple Drive — 3D autumn highway car game. Drive, garage, customise and settings, just like the screenshots!" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e64a2e'/%3E%3Ctext x='16' y='23' font-size='17' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%3E%3C/text%3E%3C/svg%3E" />
-    <title>Maple Drive — Viral Car Game</title>
+    <meta name="theme-color" content="#060811" />
+    <meta name="description" content="Midnight Racer — 7-pillar photorealistic Three.js racing engine. Night city highway, traffic, police heat chases and spatial audio." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Ctext x='16' y='23' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%3E%3C/text%3E%3C/svg%3E" />
+    <title>Midnight Racer — 7-Pillar Racing Engine</title>
   </head>
   <body>
     <div id="scene"></div>
-    <div id="rainLens" class="rain-lens hidden"></div>
     <div id="vignette"></div>
 
-    <!-- Brand pill (top centre, like the screenshot's VIRALCARGAME.COM) -->
-    <div id="brandPill" class="brand-pill hidden">
-      <span class="brand-dot">⛰</span><span class="brand-name">MAPLEDRIVE</span><span class="brand-tld">.COM</span>
-    </div>
-
-    <!-- Vehicle + distance pill (top right) -->
-    <div id="carPill" class="car-pill"><span id="carPillName">Baaz 82</span><span class="dot">•</span><span id="carPillDist">0.0 km</span></div>
-
-    <!-- Centre toast / crash flash -->
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- ============ HUD ============ -->
+    <!-- HUD (their engine style) -->
     <div id="hud" class="hidden">
-      <div id="speedo" class="speedo">
-        <svg viewBox="0 0 200 200" class="gauge">
-          <circle cx="100" cy="100" r="92" class="gauge-bg"/>
-          <circle cx="100" cy="100" r="78" class="gauge-ring"/>
-          <g id="ticks"></g>
-          <g id="needle"><line x1="100" y1="100" x2="100" y2="30" class="needle-line"/></g>
-          <circle cx="100" cy="100" r="10" class="needle-hub"/>
-        </svg>
-        <div class="speedo-text">
-          <div class="speedo-speed"><span id="speedVal">0</span></div>
-          <div class="speedo-unit" id="speedUnit">km/h</div>
-          <div class="speedo-gear" id="gearVal">D</div>
-        </div>
-        <div class="rpm-bar"><div id="rpmFill"></div></div>
-      </div>
-      <div id="speedoMini" class="speedo-mini hidden">
-        <span id="speedValMini">0</span> <small id="speedUnitMini">km/h</small>
-      </div>
-      <div class="hud-left">
-        <div class="hud-chip" id="odoChip">0.00 km</div>
-        <div class="hud-chip" id="topChip">Top 0 km/h</div>
-        <div class="hud-chip" id="fpsChip">⚡ Ultra FX loading…</div>
-      </div>
+      <h1>Midnight Racer</h1>
+      <div class="stat big"><span>Speed</span><span id="speed-val">0 KM/H</span></div>
+      <div class="stat"><span>Gear</span><span id="gear-val">D1</span></div>
+      <div class="stat"><span>Draw Calls</span><span id="draws-val">0</span></div>
+      <div class="stat"><span>FPS (QC)</span><span id="fps-val">60</span></div>
+      <div class="stat"><span>Heat Level</span><span id="heat-val" class="heat">☆☆☆☆☆</span></div>
+      <div class="stat"><span>Score</span><span id="score-val">0</span></div>
+      <div class="stat"><span>Distance</span><span id="dist-val">0.0 km</span></div>
     </div>
+    <button id="audio-btn">🔊 Enable Spatial Audio</button>
+    <div id="controls-hint" class="hidden">Controls: <b>W / ↑</b> Accelerate &nbsp;|&nbsp; <b>S / ↓</b> Brake &nbsp;|&nbsp; <b>A / D</b> Steer &nbsp;|&nbsp; <b>Space</b> Drift &nbsp;|&nbsp; <b>C</b> Camera &nbsp;|&nbsp; <b>H</b> Horn &nbsp;|&nbsp; <b>Esc</b> Pause</div>
 
-    <!-- Context hint bar (bottom centre) -->
-    <div id="hintBar" class="hint-bar hidden"></div>
+    <div id="toast" class="hidden"></div>
 
     <!-- Touch controls -->
-    <div id="touchControls" class="touch-controls hidden">
-      <div class="touch-left">
-        <button class="touch-btn" id="tLeft" aria-label="Left">◀</button>
-        <button class="touch-btn" id="tRight" aria-label="Right">▶</button>
+    <div id="touchControls" class="hidden">
+      <div class="touch-side">
+        <button class="touch-btn" id="tLeft">◀</button>
+        <button class="touch-btn" id="tRight">▶</button>
       </div>
-      <div class="touch-right">
-        <button class="touch-btn brake" id="tBrake" aria-label="Brake">▼</button>
-        <button class="touch-btn gas" id="tGas" aria-label="Accelerate">▲</button>
+      <div class="touch-side">
+        <button class="touch-btn brake" id="tBrake">▼</button>
+        <button class="touch-btn gas" id="tGas">▲</button>
       </div>
     </div>
 
-    <!-- ============ MAIN MENU ============ -->
-    <section id="mainMenu" class="overlay menu-overlay">
-      <div class="menu-hero">
-        <div class="menu-logo"><span class="brand-dot big">⛰</span><span class="brand-name big">MAPLEDRIVE</span><span class="brand-tld big">.COM</span></div>
-        <p class="menu-tag">Autumn bridge highway par full-speed drive!</p>
-        <div class="menu-btns">
-          <button class="menu-btn primary" id="btnPlay">▶ &nbsp;Drive karo</button>
-          <button class="menu-btn" id="btnMenuGarage">🚗 &nbsp;Garage</button>
-          <button class="menu-btn" id="btnMenuSettings">🎛 &nbsp;Settings</button>
-          <button class="menu-btn" id="btnMenuHelp">? &nbsp;How to play</button>
-        </div>
-        <p class="menu-keys">W A S D / Arrow keys se chalao · <b>Esc</b> pause · <b>C</b> camera</p>
-      </div>
-    </section>
+    <!-- START SCREEN -->
+    <section id="startScreen">
+      <div class="panel">
+        <div class="kicker">7-PILLAR WEBGL ENGINE</div>
+        <h1 class="game-title">MIDNIGHT<span>RACER</span></h1>
+        <p class="tagline">Night-city highway · traffic · police heat chases · spatial audio</p>
 
-    <!-- ============ PAUSE ============ -->
-    <section id="pauseMenu" class="overlay pause-overlay hidden">
-      <div class="pause-pill">Pause</div>
-      <div class="pause-cards">
-        <button class="pause-card red" data-act="resume"><span class="pc-icon">▶</span><span>Resume</span></button>
-        <button class="pause-card" data-act="garage"><span class="pc-icon">🚗</span><span>Garage</span></button>
-        <button class="pause-card" data-act="settings"><span class="pc-icon">🎛</span><span>Settings</span></button>
-        <button class="pause-card" data-act="main"><span class="pc-icon">‹</span><span>Main menu</span></button>
-      </div>
-      <div class="pause-hints">
-        <span class="hint-pill"><kbd>Enter</kbd> Select</span>
-        <span class="hint-pill"><kbd>Esc</kbd> Resume</span>
-      </div>
-    </section>
-
-    <!-- ============ GARAGE ============ -->
-    <aside id="garagePanel" class="garage-panel hidden">
-      <div class="garage-head">
-        <div class="garage-title">Garage</div>
-        <div class="garage-sub" id="gMaker">Tezra · 1982</div>
-        <div class="garage-name" id="gName">Baaz 82</div>
-        <div class="garage-engine" id="gEngine">Turbocharged V6</div>
-      </div>
-      <div class="garage-stats">
-        <div><label>Power</label><b id="gPower">362 hp</b></div>
-        <div><label>Weight</label><b id="gWeight">1,150 kg</b></div>
-        <div><label>Top speed</label><b id="gTop">174 km/h</b></div>
-      </div>
-      <div class="garage-section">
-        <label id="paintName">Maple</label>
+        <div class="opt-label">CAR COLOUR</div>
         <div class="swatches" id="swatches"></div>
-      </div>
-      <div class="vehicle-row" id="vehicleRow"></div>
-      <button class="customise-row" id="customiseToggle"><span>🎛 &nbsp;Customise</span><span id="customiseChevron">›</span></button>
-      <div class="customise-body hidden" id="customiseBody">
-        <label class="cust-row"><span>Spoiler</span><span class="switch" id="swSpoiler"><span class="knob"></span></span></label>
-        <label class="cust-row"><span>Racing stripes</span><span class="switch" id="swStripes"><span class="knob"></span></span></label>
-        <label class="cust-row"><span>Underglow neon</span><span class="switch" id="swGlow"><span class="knob"></span></span></label>
-        <div class="glow-row" id="glowRow"></div>
-      </div>
-    </aside>
-    <div id="garageHints" class="hint-bar hidden">
-      <span class="hint-pill"><kbd>←</kbd><kbd>→</kbd> Paint</span>
-      <span class="hint-pill"><kbd>C</kbd> Rotate</span>
-      <span class="hint-pill"><kbd>Esc</kbd> Done</span>
-    </div>
 
-    <!-- ============ SETTINGS ============ -->
-    <section id="settingsPanel" class="overlay settings-overlay hidden">
-      <div class="settings-card">
-        <h2>Settings</h2>
-        <div class="settings-tabs" id="settingsTabs"></div>
-        <div id="settingsRows"></div>
-        <p class="settings-desc" id="settingsDesc"></p>
-      </div>
-      <div class="hint-bar static">
-        <span class="hint-pill"><kbd>Q / E</kbd> Category</span>
-        <span class="hint-pill"><kbd>←</kbd> Less</span>
-        <span class="hint-pill"><kbd>→</kbd> More</span>
-        <span class="hint-pill"><kbd>Esc</kbd> Back</span>
+        <div class="opt-label">GRAPHICS QUALITY</div>
+        <div class="pills" id="qualityPills">
+          <button data-q="Auto" class="qpill active">Auto</button>
+          <button data-q="High" class="qpill">High</button>
+          <button data-q="Low" class="qpill">Low</button>
+        </div>
+
+        <button id="btnDrive">▶ &nbsp;DRIVE</button>
+        <div class="controls-grid">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
+          <span><kbd>Space</kbd> Drift</span>
+          <span><kbd>C</kbd> Camera</span>
+          <span><kbd>H</kbd> Horn</span>
+          <span><kbd>Esc</kbd> Pause</span>
+        </div>
+        <p class="note">⚠ Near-miss overtakes aur drift karne se <b>Heat Level</b> badhega — police peeche padegi! Pakde jaane se pehle door niklo. 🚔</p>
       </div>
     </section>
 
-    <!-- Help modal (from main menu) -->
-    <section id="helpPanel" class="overlay settings-overlay hidden">
-      <div class="settings-card">
-        <h2>How to play</h2>
-        <div class="help-body">
-          <p>🍁 Autumn bridge highway par drive karo. Traffic ke saath chalao, overtakes karo aur door tak ki distance cover karo!</p>
-          <table class="help-table">
-            <tr><td><kbd>W</kbd> / <kbd>↑</kbd></td><td>Accelerate</td></tr>
-            <tr><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>Brake / Reverse</td></tr>
-            <tr><td><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></td><td>Steering</td></tr>
-            <tr><td><kbd>Space</kbd></td><td>Handbrake</td></tr>
-            <tr><td><kbd>C</kbd></td><td>Camera change (Drive) / Rotate (Garage)</td></tr>
-            <tr><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Pause menu</td></tr>
-            <tr><td><kbd>H</kbd></td><td>Horn</td></tr>
-            <tr><td><kbd>Q</kbd> / <kbd>E</kbd></td><td>Settings category (Settings mein)</td></tr>
-          </table>
-          <p class="help-note">Garage mein 5 vehicles, 8 paints aur customise options milenge. Gaadiyon se takraane se speed kam ho jayegi — dhyaan se chalao! 🛣</p>
-        </div>
-        <button class="menu-btn primary help-back" id="btnHelpBack">‹ &nbsp;Back</button>
+    <!-- PAUSE -->
+    <section id="pauseOverlay" class="overlay hidden">
+      <div class="panel small">
+        <h2>PAUSED</h2>
+        <button class="menu-btn primary" id="btnResume">▶ Resume</button>
+        <button class="menu-btn" id="btnRestartP">⟲ Restart run</button>
+        <button class="menu-btn" id="btnMenuP">Main menu</button>
+      </div>
+    </section>
+
+    <!-- BUSTED -->
+    <section id="bustedOverlay" class="overlay hidden">
+      <div class="panel small busted">
+        <div class="busted-badge">🚔</div>
+        <h2>BUSTED!</h2>
+        <p id="bustedStats">Score 0 · 0.0 km</p>
+        <button class="menu-btn primary" id="btnRestartB">⟲ Try again — escape!</button>
+        <button class="menu-btn" id="btnMenuB">Main menu</button>
       </div>
     </section>
 
