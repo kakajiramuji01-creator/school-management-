@@ -334,7 +334,7 @@ function buildCar(def, detailed = true) {
   const paint = new THREE.MeshPhysicalMaterial({ color: PAINTS[S.paint].hex, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.5 });
   const L = def.len, W = def.id === 'baaz' ? 1.92 : 1.95;
   const brakeMat = new THREE.MeshStandardMaterial({ color: 0x7a0f0f, emissive: 0xff2211, emissiveIntensity: 0.9, roughness: 0.3 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 2.4 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 5 });
 
   /* body — extruded side profile with bevelled edges (real silhouette, not boxes) */
   const hl2 = L / 2;
@@ -379,6 +379,15 @@ function buildCar(def, detailed = true) {
     g.add(box(0.05, 0.04, 0.16, paint, s * (W / 2 - 0.08), 0.98, -L * 0.17)); // mirror stalk
     const mir = rbox(0.24, 0.11, 0.07, 0.03, paint, s * (W / 2 - 0.02), 1.0, -L * 0.17, true); g.add(mir);
   });
+  /* real headlight beams — spotlights that light up the road ahead */
+  if (detailed) {
+    [-0.62, 0.62].forEach((x) => {
+      const spot = new THREE.SpotLight(0xfff2d8, 70, 60, Math.PI / 5.5, 0.55, 1.2);
+      spot.position.set(x, 0.62, -hl2);
+      spot.target.position.set(x * 1.3, 0.05, -hl2 - 17);
+      g.add(spot); g.add(spot.target);
+    });
+  }
   if (def.retro) {
     [-1, 1].forEach((s) => [-0.62, -0.28].forEach((off) => {
       const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16), brakeMat);
@@ -473,7 +482,11 @@ function buildBike(def) {
     g.add(box(0.16, 0.1, 0.03, M.chrome, s * 0.28, 1.25, -0.73));
   });
   const shield = box(0.3, 0.34, 0.04, M.glass, 0, 0.94, -0.78); shield.rotation.x = 0.35; g.add(shield);
-  const hl = box(0.16, 0.12, 0.06, new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 1.8 }), 0, 0.78, -0.86); g.add(hl);
+  const hl = box(0.16, 0.12, 0.06, new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 5 }), 0, 0.78, -0.86); g.add(hl);
+  const bikeSpot = new THREE.SpotLight(0xfff2d8, 55, 50, Math.PI / 5.5, 0.55, 1.2);
+  bikeSpot.position.set(0, 0.8, -0.85);
+  bikeSpot.target.position.set(0, 0.05, -14);
+  g.add(bikeSpot); g.add(bikeSpot.target);
   const tl = box(0.18, 0.09, 0.05, brakeMat, 0, 0.92, 0.96); tl.rotation.x = 0.3; g.add(tl);
   const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 10), M.chrome);
   ex.rotation.x = Math.PI / 2 - 0.18; ex.position.set(0.16, 0.38, 0.55); g.add(ex);
@@ -1486,7 +1499,7 @@ function updateDriving(dt) {
     if (u.riderTorso) u.riderTorso.rotation.x = 0.62 - clamp(accelSm * 0.012, -0.12, 0.18);
     if (u.riderHead) u.riderHead.rotation.y = steer * 0.45;
   }
-  u.brakeMat.emissiveIntensity = (down || hand) ? 5 : 2.4;
+  u.brakeMat.emissiveIntensity = (down || hand) ? 9 : 3.5;
   /* tyre smoke while drifting */
   smokeTimer -= dt;
   if (driftAmt > 0.3 && smokeTimer <= 0) {
@@ -1661,7 +1674,7 @@ function animate() {
     odo += Math.abs(speed) * dt;
     const u = player.userData;
     u.wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.34; });
-    u.brakeMat.emissiveIntensity = 2.4;
+    u.brakeMat.emissiveIntensity = 3.5;
     driftAmt = lerp(driftAmt, 0, 1 - Math.exp(-dt * 4));
     speedRatioNow = clamp(Math.abs(speed) / topMs(), 0, 1);
   }
